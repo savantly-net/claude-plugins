@@ -123,7 +123,7 @@ POINTER = """# Next Session — billing
 
 ## ⚠️ Operational state — read before touching anything
 
-(none)
+Backups (#2) are not set up yet; PR #61 merged.
 
 ## ⚠️ Things that need Dana
 
@@ -190,6 +190,11 @@ class Move(unittest.TestCase):
         self.assertEqual([c["checked"] for c in ph0["clauses"]], [True, False])
         self.assertTrue(ph0["clauses"][1]["person"])
         self.assertEqual(ph1["gate_state"], "open")
+        self.assertEqual((ph0["gate_form"], ph1["gate_form"]), ("clauses", "prose"))
+        self.assertEqual(ph1["gate"], "an invoice reaches a customer.")
+        self.assertEqual(self.p["infra"][1]["title"], "Backups")
+        self.assertEqual([h["ref"] for h in self.p["infra_hash_refs"]], ["#2"])  # #61 is a real PR, not an infra id
+        self.assertEqual([e["all_done"] for e in self.p["epics"]], [True, False])
         self.assertEqual(self.p["spikes"][0]["state"], "done")
         self.assertEqual([(i["id"], i["state"]) for i in self.p["infra"]], [("#1", "done"), ("#2", "todo")])
         self.assertEqual([x["title"] for x in self.p["post_mvp"]], ["Multi-currency", "Dunning emails"])
@@ -215,48 +220,87 @@ class Move(unittest.TestCase):
         self.assertFalse(b["over_cap"])
         self.assertTrue(ws["accounts"]["dormant"])
 
-    def run_verify(self, issues, published):
-        f = os.path.join(self.out, "issues.json")
-        m = os.path.join(self.out, "published.json")
-        json.dump(issues, open(f, "w"))
-        json.dump({"stories": published}, open(m, "w"))
-        return subprocess.run([sys.executable, "-I", HELPER, "verify", "--plan", os.path.join(self.out, "move.json"),
-                               "--issues-file", f, "--map", m], capture_output=True, text=True)
+    DECISIONS = {
+        "stories": {"- [ ] E2-S3 Ad hoc cleanup that no epic names":
+                    {"key": "epic-02-billing.md#Ad hoc cleanup", "epic": "epic-02-billing.md", "state": "todo"}},
+        "requirements": {"FR-9.9": "shipped"},
+        "currentPhase": "Phase 1 — Billing",
+    }
+    REFS = {"epic-01-accounts.md#Sign in with email": "FR-1.1", "epic-01-accounts.md#Sign out": "FR-1.2, NFR-2",
+            "epic-02-billing.md#E2-S1: Invoice totals": "FR-2.1", "epic-02-billing.md#Invoice PDF": "FR-2.2",
+            "epic-02-billing.md#Invoice email": "FR-2.3", "epic-02-billing.md#Ad hoc cleanup": None}
 
-    def published(self):
-        keys = [s["key"] for s in self.p["stories"] if s["key"]] + [s["key"] for s in self.p["unlisted_stories"]]
-        return {k: 100 + i for i, k in enumerate(keys)}
+    def publish(self, override=None, baseline=True):
+        """A faithful publish of the plan and the decisions, as issues, a map and milestones."""
+        n, out, pub = [100], [], {"stories": {}, "spikes": {}, "infra": {}, "epics": {}, "postMvp": {}}
+        override = override or {}
 
-    def issues(self, pub, override=None):
-        refs = {"epic-01-accounts.md#Sign in with email": "FR-1.1", "epic-01-accounts.md#Sign out": "FR-1.2, NFR-2",
-                "epic-02-billing.md#E2-S1: Invoice totals": "FR-2.1", "epic-02-billing.md#Invoice PDF": "FR-2.2",
-                "epic-02-billing.md#Invoice email": "FR-2.3"}
+        def add(kind, key, closed, body="text", labels=()):
+            n[0] += 1
+            state = override.get(key, "CLOSED" if closed else "OPEN")
+            out.append({"number": n[0], "state": state, "stateReason": "COMPLETED" if state == "CLOSED" else None,
+                        "body": body, "labels": [{"name": l} for l in labels]})
+            if kind:
+                pub[kind][key] = n[0]
         done = {s["key"] for s in self.p["stories"] if s["state"] == "done"}
-        out = []
-        for k, n in pub.items():
-            state = (override or {}).get(k, "CLOSED" if k in done else "OPEN")
-            out.append({"number": n, "state": state, "stateReason": "COMPLETED" if state == "CLOSED" else None,
-                        "body": f"text\n\nRequirements: {refs[k]}", "labels": []})
-        out.append({"number": 1, "state": "OPEN", "body": "Requirements: FR-1.1", "labels": [{"name": "flow:epic"}]})
-        return out
+        for k, refs in self.REFS.items():
+            add("stories", k, k in done, f"text\n\nRequirements: {refs}" if refs else "text")
+        for sp in self.p["spikes"]:
+            add("spikes", sp["title"], sp["state"] == "done")
+        for it in self.p["infra"]:
+            add("infra", it["title"], it["state"] == "done")
+        for e in self.p["epics"]:
+            add("epics", e["file"], e["all_done"], "Requirements: FR-2.1", ["flow:epic"])  # epics never count
+        for pm in self.p["post_mvp"]:
+            add("postMvp", pm["title"], False)
+        if baseline:
+            add(None, "baseline", True, "Shipped before the move.\n\nRequirements: FR-9.9")
+        return out, pub
+
+    def run_verify(self, issues, pub, decisions=DECISIONS, milestones=("Phase 1 — Billing",)):
+        files = {}
+        for name, data in (("issues", issues), ("published", pub), ("decisions", decisions),
+                           ("milestones", [{"number": i + 1, "title": t, "due_on": None} for i, t in enumerate(milestones)])):
+            files[name] = os.path.join(self.out, name + ".json")
+            json.dump(data, open(files[name], "w"))
+        return subprocess.run([sys.executable, "-I", HELPER, "verify", "--plan", os.path.join(self.out, "move.json"),
+                               "--issues-file", files["issues"], "--map", files["published"],
+                               "--decisions", files["decisions"], "--milestones-file", files["milestones"]],
+                              capture_output=True, text=True)
 
     def test_verify_passes_on_a_faithful_publish(self):
-        pub = self.published()
-        r = self.run_verify(self.issues(pub), pub)
+        r = self.run_verify(*self.publish())
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_verify_fails_when_a_done_story_is_open(self):
-        pub = self.published()
-        r = self.run_verify(self.issues(pub, {"epic-01-accounts.md#Sign in with email": "OPEN"}), pub)
+        r = self.run_verify(*self.publish({"epic-01-accounts.md#Sign in with email": "OPEN"}))
         self.assertEqual(r.returncode, 1)
         self.assertIn("the plan says closed", r.stdout)
         self.assertIn("FR-1.1: GitHub derives open", r.stdout)
+
+    def test_verify_fails_when_a_done_epic_or_infra_item_is_open(self):
+        r = self.run_verify(*self.publish({"epic-01-accounts.md": "OPEN", "Staging database": "OPEN"}))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("(epic-01-accounts.md): open", r.stdout)
+        self.assertIn("(Staging database): open", r.stdout)
+
+    def test_verify_holds_the_team_to_its_parity_decision(self):
+        r = self.run_verify(*self.publish(baseline=False))  # the team chose a baseline issue; none was made
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("FR-9.9: GitHub derives none; the plan says shipped", r.stdout)
+
+    def test_verify_checks_the_current_phase(self):
+        issues, pub = self.publish()
+        r = self.run_verify(issues, pub, milestones=("Phase 0 — Foundations", "Phase 1 — Billing"))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("earliest open milestone is 'Phase 0 — Foundations'", r.stdout)
 
     def test_report_names_the_findings(self):
         md = open(os.path.join(self.out, "move.md")).read()
         self.assertIn("E2-S3 Ad hoc cleanup", md)
         self.assertIn("shipped, and no story carries it", md)
         self.assertIn("gate done, a clause unchecked", md)  # copied as it stands, and shown to the team
+        self.assertIn("`#2` in pointer billing: operational", md)
 
 
 if __name__ == "__main__":

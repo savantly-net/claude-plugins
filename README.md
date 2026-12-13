@@ -70,7 +70,7 @@ Alphabetical order in the `/` menu doesn't match the order you use these in. Thi
 | `/flow:turn-flywheel` | A scaffolded project | An oriented session at the start — working on the next unit already, if only one is live — and a landed one at the end |
 | `/flow:adopt-backlog` | An existing GitHub issue backlog (GitHub tracker) | Proposed epics: cards grouped by their parent links and the files they touch, with territory, hot lanes, open PRs and board drift. Read-only until the team approves; then epic issues with sub-issues |
 | `/flow:upgrade-flywheel` | A project an earlier version scaffolded | The current protocol, caps and Action classes block, in one commit, with every project fact kept |
-| `/flow:move-to-github` | A project that runs on the files tracker | The same project on the GitHub tracker: done stories as closed issues, the rest with their stage, gates as milestones, each pointer as an epic's state block — checked for parity with the requirement tables before the switch, and switched in one pull request |
+| `/flow:move-to-github` | A project that runs on the files tracker | The same project on the GitHub tracker: done stories as closed issues, open ones ready (in-progress first in their epic's goal), gates as milestones, each pointer as an epic's state block — checked for parity with the requirement tables before the switch, and switched in one pull request |
 
 Each skill is interactive and stops for human review between phases. None of them estimate time or cost.
 

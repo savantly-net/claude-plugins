@@ -2,17 +2,22 @@
 """flow move-to-github helper. Reads a files-tracker flywheel; never writes to GitHub.
 
   move.py parse  --root PROJECT_DIR --out DIR [--status PATH] [--index PATH] [--repo-dir PATH]
-  move.py verify --plan DIR/move.json --repo OWNER/NAME [--map PATH/published.json]
-                 [--issues-file FILE] [--epic-label flow:epic]
+  move.py verify --plan DIR/move.json --repo OWNER/NAME --map PATH/published.json
+                 [--decisions DIR/decisions.json] [--issues-file FILE] [--milestones-file FILE]
+                 [--epic-label flow:epic]
 
 parse reads STATUS.md, the root NEXT_SESSION.md and the workstream pointers, the epic files
 and the requirement tables. It writes DIR/move.json and DIR/move.md: every item with its
 state, the workstreams, the lines it could not place, and the parity of each requirement
 (the status the table records against the status the GitHub tracker will derive).
 
-verify reads the issues on GitHub after the publish and fails when a story's state or a
-requirement's derived status differs from the plan. With --issues-file it reads a JSON list
-(the output of `gh issue list --json number,state,stateReason,body,labels`) instead of gh.
+verify reads the issues and milestones on GitHub after the publish. It fails when a story,
+spike, infrastructure item or epic is open or closed against the plan, when a requirement's
+derived status differs from the plan, or when the earliest open milestone is not the current
+phase. decisions.json, which the session writes, holds the team's decisions on top of the
+plan: {"stories": {"<STATUS.md line or map key>": {"key", "epic", "state", "requirements"}},
+"requirements": {"<id>": "shipped|partial|open|none"}, "currentPhase": "<milestone title>"}.
+--issues-file and --milestones-file read JSON lists instead of calling gh.
 
 Keep DIR outside the repository: it holds the project's text. Run with `python3 -I`.
 """
@@ -171,6 +176,7 @@ def parse_status(path):
         i += 1
     for p in out["phases"]:
         p["gate"] = p["gate"].strip()
+        p["gate_form"] = "clauses" if p["clauses"] else "prose"
         if p["gate_state"] is None:
             p["gate_state"] = "open"
     return out
@@ -468,11 +474,27 @@ def parse(a):
         e["counts"] = {k: sum(1 for s in stories if s["epic"] == e["file"] and s["state"] == k)
                        for k in ("done", "building", "blocked", "todo")}
         e["counts"]["unlisted"] = sum(1 for s in unlisted if s["epic"] == e["file"])
+        total = sum(e["counts"].values())
+        e["all_done"] = total > 0 and e["counts"]["done"] == total
+    infra_ids = {i["id"] for i in status["infra"] if i["id"] and i["id"].startswith("#")}
+    hash_refs = []
+    def scan(where, text):
+        for m in re.finditer(r"(?<![\w&/])#\d+\b", text or ""):
+            if m.group(0) in infra_ids:
+                hash_refs.append({"where": where, "ref": m.group(0)})
+    for w in streams:
+        for k, v in w["sections"].items():
+            scan(f"pointer {w['name']}: {k}", v)
+    for s in stories:
+        scan(f"STATUS.md: {s['raw']}", s["gist"])
+    for sp in status["spikes"]:
+        scan(f"spike {sp['id']}", sp["blocks"])
     plan = {"root": root, "status": status_path, "index": index_path or None,
             "current_phase": status["current_phase"], "phases": status["phases"], "epics": epics,
             "stories": stories, "unlisted_stories": unlisted, "spikes": status["spikes"],
             "infra": status["infra"], "decisions": status["decisions"], "post_mvp": status["post_mvp"],
-            "unplaced": status["unplaced"], "requirements": par, "workstreams": streams}
+            "unplaced": status["unplaced"], "requirements": par, "workstreams": streams,
+            "infra_hash_refs": hash_refs}
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "move.json"), "w") as f:
         json.dump(plan, f, indent=1, ensure_ascii=False)
@@ -506,6 +528,12 @@ def report(p):
         L += [f"- `{s['key']}`" for s in p["unlisted_stories"]]
     L += ["", f"## Spikes: {len(p['spikes'])} · Infrastructure items: {len(p['infra'])} · "
           f"Open decisions: {sum(not d['closed'] for d in p['decisions'])} · Post-MVP items: {len(p['post_mvp'])}"]
+    if p["infra_hash_refs"]:
+        L += ["", "## Infrastructure ids that GitHub would read as issue numbers", ""]
+        L += [f"- `{h['ref']}` in {h['where']}" for h in p["infra_hash_refs"]]
+    done_epics = [e["file"] for e in p["epics"] if e["all_done"]]
+    if done_epics:
+        L += ["", "Epics with every story done (closed after the publish): " + ", ".join(done_epics)]
     if p["unplaced"]:
         L += ["", "## Lines the helper could not place", ""]
         L += [f"- {u['where']}: `{u['line']}`" for u in p["unplaced"]]
@@ -528,34 +556,75 @@ def report(p):
     return "\n".join(L) + "\n"
 
 
+def load_gh(args, what):
+    r = subprocess.run(["gh", *args], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f"{what}: " + r.stderr.strip()[:500])
+    return json.loads(r.stdout)
+
+
+def expected(plan, dec):
+    """The plan with the team's decisions on top: the state each published item must have."""
+    over = dec.get("stories", {})
+    stories = []
+    for s in plan["stories"]:
+        d = over.get(s["raw"]) or (over.get(s["key"]) if s["key"] else None) or {}
+        key = d.get("key", s["key"])
+        if key:
+            stories.append({"key": key, "epic": d.get("epic", s["epic"]), "state": d.get("state", s["state"]),
+                            "requirements": d.get("requirements", s["requirements"])})
+    for s in plan["unlisted_stories"]:
+        d = over.get(s["key"], {})
+        stories.append({"key": s["key"], "epic": s["epic"], "state": d.get("state", "todo"),
+                        "requirements": s["requirements"]})
+    return stories
+
+
 def verify(a):
     plan = json.load(open(a.plan))
+    dec = json.load(open(a.decisions)) if a.decisions else {}
     if a.issues_file:
         issues = json.load(open(a.issues_file))
     else:
-        r = subprocess.run(["gh", "issue", "list", "-R", a.repo, "--state", "all", "--limit", "5000",
-                            "--json", "number,state,stateReason,body,labels"], capture_output=True, text=True)
-        if r.returncode:
-            sys.exit("gh issue list: " + r.stderr.strip()[:500])
-        issues = json.loads(r.stdout)
+        issues = load_gh(["issue", "list", "-R", a.repo, "--state", "all", "--limit", "5000",
+                          "--json", "number,state,stateReason,body,labels"], "gh issue list")
+    if a.milestones_file:
+        milestones = json.load(open(a.milestones_file))
+    elif a.repo:
+        milestones = load_gh(["api", f"repos/{a.repo}/milestones?state=open&per_page=100"], "gh api milestones")
+    else:
+        milestones = None
     by_n = {i["number"]: i for i in issues}
+    m = json.load(open(a.map)) if a.map else {}
     problems = []
+    stories = expected(plan, dec)
+
+    def check(kind, key, done):
+        n = m.get(kind, {}).get(key)
+        if n is None:
+            problems.append(f"{key}: not in the map's {kind}")
+            return
+        i = by_n.get(n)
+        if i is None:
+            problems.append(f"#{n} ({key}): not found")
+            return
+        want = "CLOSED" if done else "OPEN"
+        if i["state"] != want:
+            problems.append(f"#{n} ({key}): {i['state'].lower()}, the plan says {want.lower()}")
+
     if a.map:
-        m = json.load(open(a.map)).get("stories", {})
-        for s in plan["stories"]:
-            if not s["key"]:
-                continue
-            n = m.get(s["key"])
-            if n is None:
-                problems.append(f"{s['key']}: not in the map")
-                continue
-            i = by_n.get(n)
-            if i is None:
-                problems.append(f"#{n} ({s['key']}): not found")
-                continue
-            want = "CLOSED" if s["state"] == "done" else "OPEN"
-            if i["state"] != want:
-                problems.append(f"#{n} ({s['key']}): {i['state'].lower()}, the plan says {want.lower()}")
+        for s in stories:
+            check("stories", s["key"], s["state"] == "done")
+        for sp in plan["spikes"]:
+            check("spikes", sp["title"], sp["state"] == "done")
+        for it in plan["infra"]:
+            check("infra", it["title"], it["state"] == "done")
+        for e in plan["epics"]:
+            mine = [s for s in stories if s["epic"] == e["file"]]
+            check("epics", e["file"], bool(mine) and all(s["state"] == "done" for s in mine))
+        for pm in plan["post_mvp"]:
+            if pm["title"] not in m.get("postMvp", {}):
+                problems.append(f"{pm['title']}: not in the map's postMvp")
     cites = {}
     for i in issues:
         if any(l["name"] == a.epic_label for l in i.get("labels", [])):
@@ -565,14 +634,26 @@ def verify(a):
         for line in re.findall(r"(?m)^Requirements:(.*)$", i.get("body") or ""):
             for rid in set(REQ_RE.findall(line)):
                 cites.setdefault(rid, []).append("done" if i["state"] == "CLOSED" else "todo")
-    rows = []
+    planned = {}
+    for s in stories:
+        for rid in s["requirements"]:
+            planned.setdefault(rid, []).append(s["state"])
+    want_req = dec.get("requirements", {})
+    agree = 0
     for r in plan["requirements"]:
+        want = want_req.get(r["id"], derive(planned.get(r["id"], [])))
         live = derive(cites.get(r["id"], []))
-        ok = live == r["derived"] or live == r["class"] or (r["class"] == "open" and live in ("open", "none"))
-        rows.append((r["id"], r["class"], r["derived"], live, ok))
-        if not ok:
-            problems.append(f"{r['id']}: GitHub derives {live}; the plan derived {r['derived']}; the table said {r['class']}")
-    print(f"{len(rows)} requirement rows, {sum(1 for x in rows if x[4])} agree.")
+        if live == want:
+            agree += 1
+        else:
+            problems.append(f"{r['id']}: GitHub derives {live}; the plan says {want}; the table said {r['class']}")
+    phase = dec.get("currentPhase", plan.get("current_phase"))
+    if milestones is not None and phase:
+        first = sorted(milestones, key=lambda x: (x.get("due_on") or "9999", x["number"]))
+        got = first[0]["title"] if first else None
+        if norm(got or "") != norm(phase):
+            problems.append(f"current phase: the earliest open milestone is {got!r}; the plan says {phase!r}")
+    print(f"{len(plan['requirements'])} requirement rows, {agree} agree.")
     for p in problems:
         print("MISMATCH " + p)
     sys.exit(1 if problems else 0)
@@ -593,6 +674,8 @@ def main():
     v.add_argument("--repo")
     v.add_argument("--map")
     v.add_argument("--issues-file")
+    v.add_argument("--milestones-file")
+    v.add_argument("--decisions")
     v.add_argument("--epic-label", default="flow:epic")
     v.set_defaults(fn=verify)
     a = ap.parse_args()

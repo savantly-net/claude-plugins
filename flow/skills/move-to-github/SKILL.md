@@ -1,6 +1,6 @@
 ---
 name: move-to-github
-description: Move a running files-tracker flywheel to the GitHub tracker and keep its state — done stories become closed issues, so the requirement status GitHub derives matches the tables; stories in progress and blocked keep their stage; checked gate clauses, spikes, infrastructure items and the post-MVP list move too; each workstream pointer becomes the state block of its epic. Checks that no work is in flight, compares every requirement row with the status the stories will derive, and shows the plan before it writes. Then it publishes after one approval, verifies the result on GitHub, and opens one pull request that installs the tracker and removes STATUS.md and the pointers. Merging that pull request is the switch. Not for a new blueprint (use /flow:create-flywheel) or an existing issue backlog (use /flow:adopt-backlog).
+description: Move a running files-tracker flywheel to the GitHub tracker and keep its state — done stories become closed issues, so the requirement status GitHub derives matches the tables; open stories stay ready, with the ones in progress first in their epic's goal and the blocked ones still blocked; checked gate clauses, spikes, infrastructure items and the post-MVP list move too; each workstream pointer becomes the state block of its epic. Checks that no work is in flight, compares every requirement row with the status the stories will derive, and shows the plan before it writes. Then it publishes after one approval, verifies the result on GitHub, and opens one pull request that installs the tracker and removes STATUS.md and the pointers. Merging that pull request is the switch. Not for a new blueprint (use /flow:create-flywheel) or an existing issue backlog (use /flow:adopt-backlog).
 argument-hint: [path/to/project-or-repo]
 allowed-tools: Read Grep Glob Write Edit Bash
 ---
@@ -44,12 +44,18 @@ that directory outside the repository**, under the session's scratch or temp dir
 H=<this skill's base directory>/move.py
 OUT=<a scratch directory outside the repository>
 python3 -I $H parse --root <project dir> --out $OUT            # writes move.json and move.md
-python3 -I $H verify --plan $OUT/move.json --repo <owner/repo> --map <plan dir>/published.json
+python3 -I $H verify --plan $OUT/move.json --decisions $OUT/decisions.json \
+  --repo <owner/repo> --map <plan dir>/published.json
 ```
 
 `--root` is the directory that holds `requirements/` and `plan/`. Pass `--status` and
 `--index` when `STATUS.md` or the root `NEXT_SESSION.md` is not in that directory or its
 `docs/`.
+
+**You write `$OUT/decisions.json`** as the team decides in steps 3 and 4; `verify` holds the
+publish to it. Its form is in the helper's header: a story line you placed or whose state
+the team changed, the derived status the team chose for a requirement row, and the
+current phase when the team changed it.
 
 ## Process
 
@@ -80,14 +86,13 @@ Find `STATUS.md`, the root `NEXT_SESSION.md` and the protocol file (`AGENTS.md`,
 Say what the freeze found in a few lines. A failed freeze is a stop with the action that
 clears it.
 
-### 2. Install — `github.md` steps 1 to 4
+### 2. Agree the install — `github.md` steps 1 to 3, read-only
 
 Run `../create-flywheel/github.md` steps 1 to 3 as they are written: read the repository and
-the board, map the fields, agree the rules. Then write step 4's files on one branch,
-`flow/move-to-github`, with these changes:
+the board, map the fields, agree the rules. **Write nothing yet.** Step 8 writes step 4's
+files, after the approval, with these changes:
 
-- **Do not open the install pull request.** Step 8 of this skill opens one pull request for
-  everything.
+- **No separate install pull request.** Step 8 opens one pull request for everything.
 - **`AGENTS.md`: do not append.** Step 8 replaces the files-tracker section.
 - **`requireEpic`**: propose `true` when the freeze found no open pull request outside the
   flywheel; the work before the move went through the flywheel. Propose `false` when bots or
@@ -118,13 +123,30 @@ evidence, not the plan. The person sees only the plan.
 | Files tracker | GitHub tracker |
 |---|---|
 | ✅ story or spike | An issue, **closed as completed** right after it is created. Its body ends with `Landed before the move: <date> — <gist>` |
-| 🟨 story | Open; stage `building` |
-| 🚫 story | Open. A blocker that is a story or a spike → a blocked-by link. Any other blocker → a **Needs a human** entry in its epic's state block, `since` the date `git log -S` gives for the 🚫 |
+| 🟨 story | Open; stage `ready`, and **first in its epic's Goal**: `#<n> was in progress before the move.` A session takes only ready units, and every lease starts `null`, so `building` would strand it |
+| 🚫 story | Open; stage `ready`. A blocker that is a story or a spike → a blocked-by link. Any other blocker → a **Needs a human** entry in its epic's state block, `since` the date `git log -S` gives for the 🚫. Either one keeps a session off the unit |
 | ⬜ story | Open; stage `ready` (the first `ready` option) |
+| Epic | Open. **An epic whose units are all done** is closed after them, with the Goal `Done before the move.` |
 | Infrastructure item | A unit titled `Infra: <item>`: a sub-issue of the epic whose component it serves (`plan/infrastructure.md`), else of the first epic of its phase; its phase's milestone; its state as a story |
 | Post-MVP item | An issue with no milestone, no parent and no stage, its body `Post-MVP, from plan/mvp-scope.md. Not scheduled.` and the change id when the scope names one |
 | Open decision | Stays in `plan/open-questions.md`. A decision that a pointer's queue holds moves with that queue |
-| Phase | A milestone, created in plan order. The gate is its checklist; **copy each clause's `[x]` exactly**, and a 👤 clause keeps its 👤. A gate marked done with every clause checked → the milestone is closed |
+| Phase | A milestone, created in plan order, titled with the phase heading. The gate is its checklist |
+
+**Gates come in two forms.** The scaffold writes a gate as one prose line (`Gate: …`); a
+session may have split it into `- [ ]` clauses since. **Clauses** → copy each `[x]` exactly,
+and a 👤 clause keeps its 👤. **Prose** → split it into one clause per sentence in the author's
+words, as `github.md` step 6 does. Each clause takes the state of the gate line: all checked
+when the line is ✅, none when it is ⬜. That is a reading of the line, not an inference. **A
+gate is done** when every clause is checked; its milestone is closed.
+
+**A gate marked ✅ with a clause unchecked** is a decision. `/flow:turn-flywheel` takes the
+earliest open milestone as the current phase, so that milestone stays current. Propose one:
+the person checks the clause, the clause is deferred by a dated amendment, or the phase stays
+open. Record the current phase in the decisions file when it changes.
+
+**Infrastructure ids such as `#2` are not issue numbers.** On GitHub, `#2` links to issue 2
+and adds an event to it. The helper lists each one in text that moves (a pointer, a gist).
+Replace it with the new issue number of that item, or with the item's name.
 
 **Every issue ends its body with its source key**, as in `github.md` step 6.3. The map
 `plan/published.json` adds two keys to step 6.1's format: `"infra":{"<item>":<n>}` and
@@ -167,7 +189,7 @@ will derive.
 Show:
 
 - **Milestones**: each phase, its gate clauses checked, open or closed.
-- **Epics**: each one with its units by state (closed, building, blocked, ready), the
+- **Epics**: each one with its units by state (done, in progress before the move, blocked, ready), the
   workstream whose pointer it receives, and its territory.
 - **Spikes, infrastructure items and post-MVP items**: counts, and each one you placed by
   judgment.
@@ -210,15 +232,17 @@ Stop at the first write that fails, and report what was written and what was not
 
 ### 7. Verify — before the switch
 
-Run `verify` with the map. **Exit 0 is required before step 8.** It checks that each done
-story is closed and each other story is open, and that each requirement's derived status
-equals the plan or the table. Run `node .github/flow/flow-check.mjs lint <epic>` (with
+Run `verify` with the map and the decisions file. **Exit 0 is required before step 8.** It
+checks that each story, spike, infrastructure item and epic is closed when the plan says done
+and open when it does not; that each requirement's derived status equals the plan, after the
+team's decisions; and that the earliest open milestone is the current phase. Run `node .github/flow/flow-check.mjs lint <epic>` (with
 `GITHUB_TOKEN=$(gh auth token)` and `GITHUB_REPOSITORY=<owner/repo>`) on each epic. Fix a
 mismatch on GitHub and run both again.
 
 ### 8. Switch — one pull request
 
-On the branch `flow/move-to-github`, with step 2's files:
+Create the branch `flow/move-to-github`, and write `github.md` step 4's files with step 2's
+changes. Then:
 
 - **`AGENTS.md` (or `CLAUDE.md`)**: replace the section `Dev process — the session flywheel
   (flow …)` with `templates-github.md` §1. **Keep the filled-in Action classes**, and add
@@ -240,8 +264,9 @@ On the branch `flow/move-to-github`, with step 2's files:
 Run the cap check and `node --check .github/flow/flow-check.mjs`. Then open the pull request.
 Its body starts with the deploy impact: "Nothing deploys. Adds a non-required check and a
 config file, and moves the flywheel's status from files to GitHub." Then: **merging it is the
-switch; run no session until it merges.** When it waits and the files change, run this skill
-again: it publishes the difference and verifies again.
+switch; run no session until it merges.** When a session ran anyway and changed the files, run
+this skill again. It creates what is missing and closes what is done. A changed stage or
+pointer is a finding it shows: the team decides, and `verify` must pass again.
 
 **Merging is the team's step.** Do not make the check required.
 
@@ -253,8 +278,8 @@ state block holds the active workstream.
 
 ## Behavior rules
 
-- **Read-only until step 6's approval.** A dry run writes nothing to GitHub and nothing to the
-  repository.
+- **Read-only until step 6's approval.** Before it, nothing is written to GitHub or to the
+  repository; only the scratch directory holds the plan.
 - **Never fabricate a status.** A ✅ comes from `STATUS.md` or a parity decision by the team.
   A gate clause is copied, never inferred.
 - **Never move a status in the files during the move.** A drift finding is settled in the plan,
