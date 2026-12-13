@@ -1,10 +1,12 @@
-# flow batch verify. Installed only when verify.mode is "batch".
+# flow batch verify. Installed only when verify.mode is "batch" — an advanced mode for a slow
+# suite that even a merge queue cannot run often enough (hours long, or scarce environments).
 # Runs the slow suite (verify.full) on the head of the main branch. On green it moves the
 # verified branch forward to that commit; deploys read from the verified branch only.
-# On red it opens or updates one issue that lists the commits since the last verified one.
+# On red it opens or updates one issue that lists the commits since the last verified one;
+# the next green run closes that issue.
 #
-# /flow:create-flywheel fills in: the cron line, the main branch name, the setup steps
-# and the secrets that verify.full needs. A team reviews this file before it merges.
+# /flow:create-flywheel fills in: the cron line (verify.batchEvery), the setup steps and the
+# secrets that verify.full needs. The branches come from the repository and the config. A team reviews this file before it merges.
 #
 # A push made with GITHUB_TOKEN starts no other workflow. A deploy that must start when the
 # verified branch moves uses `on: workflow_run` for "flow verify" (conclusion success),
@@ -25,8 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  MAIN: main
-  VERIFIED: verified
+  MAIN: ${{ github.event.repository.default_branch || github.ref_name }}
 
 jobs:
   verify:
@@ -40,6 +41,8 @@ jobs:
       - name: Find the range to verify
         id: range
         run: |
+          VERIFIED=$(jq -r '.verify.verifiedBranch // "verified"' .github/flow.json)
+          echo "VERIFIED=$VERIFIED" >> "$GITHUB_ENV"
           head=$(git rev-parse HEAD)
           echo "head=$head" >> "$GITHUB_OUTPUT"
           if git rev-parse --verify -q "origin/$VERIFIED" >/dev/null; then
@@ -71,6 +74,15 @@ jobs:
             exit 1
           fi
           git push origin "$head:refs/heads/$VERIFIED"
+
+      - name: Close the red issue
+        if: steps.range.outputs.skip == 'false' && steps.full.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for n in $(gh issue list --label flow:verify-red --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "The slow suite passed on \`$MAIN\` at ${{ steps.range.outputs.head }}. \`$VERIFIED\` moved there."
+          done
 
       - name: Report red
         if: steps.range.outputs.skip == 'false' && steps.full.outcome != 'success'

@@ -8,6 +8,10 @@ on:
     types: [opened, edited, synchronize, reopened, ready_for_review]
   issues:
     types: [opened, edited, labeled]
+  # A merge queue runs required checks again on its temporary branch. The lease verdict was
+  # given on the pull request, so the queue run only reports success; without it a required
+  # "flow / pr" check would stall the queue.
+  merge_group:
 
 permissions:
   contents: read
@@ -15,23 +19,29 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: flow-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: flow-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   pr:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     steps:
+      - if: github.event_name == 'merge_group'
+        run: echo "flow judged each pull request before it joined the queue; nothing to check here."
+      # The rest runs for pull requests only.
       # The base branch holds the trusted config and script; the PR cannot change its own check.
-      - uses: actions/checkout@v7
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
-      - uses: actions/setup-node@v7
+      - if: github.event_name == 'pull_request'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
       # Until the install PR merges, the base branch has no check: skip, do not fail.
-      - run: |
+      - if: github.event_name == 'pull_request'
+        run: |
           if [ ! -f .github/flow/flow-check.mjs ] || [ ! -f .github/flow.json ]; then
             echo "flow is not on the base branch yet; nothing to check."; exit 0
           fi

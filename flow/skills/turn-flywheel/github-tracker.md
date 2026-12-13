@@ -163,7 +163,10 @@ line.
   joins it. After review has started, the next batch waits, or branches from its head as a
   stacked pull request that names the first in its body. Never branch a second batch from
   the main branch while the first is unmerged.
-- **The session never merges** unless `shared-change` maps to `run`.
+- **The session never merges** unless `shared-change` maps to `run`. **Adding a pull request to
+  the merge queue is a merge** (`queue` mode): the same class applies.
+- **`batch` mode**: before you push, read the open `flow:verify-red` issue. While the main
+  branch is red, a batch that does not fix it waits, or branches from `verifiedBranch`.
 - **Parallel lanes**: the main session alone writes to GitHub. **No subagent edits the state
   block, the lease, a stage or a comment.**
 

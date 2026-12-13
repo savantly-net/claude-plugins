@@ -191,7 +191,7 @@ active territory or a held hot-file lane. A missing epic is a warning, or an err
 | `tiers` | Globs for tier 0 (no epic needed) and tier 2 (full per-PR verification). Every other file is tier 1. |
 | `verify.fast` | The command a session runs before it pushes. |
 | `verify.full` | The slow suite. `null` when the project has none. |
-| `verify.mode` | `per-pr`: every PR runs `full` before merge. `batch`: tier 0 and 1 merge on `fast`, and the verify job runs `full` on the main branch and advances `verifiedBranch` on green. |
+| `verify.mode` | `per-pr` (default): every PR runs `full` before merge. `queue`: GitHub's merge queue tests queued PRs together on top of the main branch and merges only what passes; the check workflow reports on `merge_group`. `batch` (advanced, when `full` is too slow even for a queue): tier 0 and 1 merge on `fast`, and the verify job runs `full` on the main branch and advances `verifiedBranch` on green. |
 | `verify.verifiedBranch` | The branch that only ever holds verified commits. Deploys read from it in `batch` mode. |
 | `verify.batchEvery` | The cron schedule of the verify job in `batch` mode. |
 | `adopt` | How `/flow:adopt-backlog` reads the backlog. Optional; see below. |

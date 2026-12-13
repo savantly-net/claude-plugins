@@ -131,12 +131,27 @@ Present these together, each with a recommendation:
   changes the team already reviews hardest — guards, money, access, workflows. Everything
   else is tier 1.
 - **Verify.** `fast`: the command a session runs before it pushes. `full`: the slow suite.
-  `mode`: `per-pr` keeps the team's current gate — or, when the repository has no CI,
-  says that `verify.fast` and `verify.full` are run by sessions only; say so. `batch` is the fast track: tier 0 and 1
-  merge on `fast`, the verify job runs `full` on the main branch, and deploys read only
-  from `verifiedBranch`. **`batch` changes who may merge before the slow suite runs — it is
-  the team's decision, never a default.** When the team runs the slow suite on a pool of
-  environments, `full` is the command that reserves one, runs, and releases it.
+  **Measure `full` first** — its time on the last ten runs, and the environments it needs —
+  and the merges a day. Then propose a `mode`, in this order:
+  - **`per-pr`** (the default): every pull request runs `full` before it merges. It keeps
+    the team's current gate — or, when the repository has no CI, `verify.fast` and
+    `verify.full` are run by sessions only; say so.
+  - **`queue`** (recommended when `full` is slow or merges collide): GitHub's merge queue.
+    It tests queued pull requests together on top of the main branch and merges only what
+    passes, so the main branch stays green. It needs the team's CI workflows to run on
+    `merge_group` as well as `pull_request` — add the trigger in step 4 — and a ruleset with
+    the merge queue rule (step 5). **GitHub offers it only on organization repositories,
+    and on private ones only on some plans**: try it, and when the rule is refused, say so
+    and propose `per-pr`.
+  - **`batch`** (advanced): tier 0 and 1 merge on `fast`; `flow-verify.yml` runs `full` on
+    the main branch on a schedule and moves `verifiedBranch` forward on green, and deploys
+    read only from that branch. **Propose it only when the measurement rules out `queue`** —
+    `full` takes hours, or needs environments too scarce to run it per queue group. Name its
+    costs when you propose it: the main branch can be red for hours, someone must find and
+    revert the culprit, the deploy must read from `verifiedBranch`, and a rule that requires
+    tests before a merge (an audit control) no longer holds. **It is the team's decision,
+    never a default.** When the slow suite runs on a pool of environments, `full` is the
+    command that reserves one, runs, and releases it.
 - **Lease hours** (24 by default) and **lanes per batch** (3).
 - **`requireEpic`**. On a greenfield repository, propose `true`: there are no pull requests
   from before the flywheel. On a brownfield repository, propose `false`: a pull request with no
@@ -175,6 +190,15 @@ project list`, `gh project field-list`.
 - **No board**: `gh project create --owner <owner> --title "<repo name>" --format json`
   (its `number` goes into `project.number` in the config, in a second commit on the same
   branch), then `gh project link <n> --owner <owner> --repo <repo>`.
+- **`queue` mode**: a ruleset on the default branch with the merge queue rule — `gh api -X
+  POST repos/<repo>/rulesets --input <file>`, with `{"name":"merge queue","target":"branch",
+  "enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},
+  "rules":[{"type":"merge_queue","parameters":{"merge_method":"SQUASH",
+  "grouping_strategy":"ALLGREEN","max_entries_to_build":5,"min_entries_to_merge":1,
+  "max_entries_to_merge":5,"min_entries_to_merge_wait_minutes":5,
+  "check_response_timeout_minutes":60}}]}` — plus the team's required checks, when it has
+  none yet. This changes how everyone merges: it needs an admin, and it is the team's
+  decision. **"Invalid rule 'merge_queue'" means the plan does not offer it.**
 - `gh label create flow:epic --color 5319E7 --description "flow epic: a workstream with a state block" -R <repo>`
 - `gh project field-create <n> --owner <owner> --name Lease --data-type TEXT`, for each
   field the map needs and the board lacks.
