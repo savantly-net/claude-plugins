@@ -198,7 +198,9 @@ project list`, `gh project field-list`.
   "max_entries_to_merge":5,"min_entries_to_merge_wait_minutes":5,
   "check_response_timeout_minutes":60}}]}` — plus the team's required checks, when it has
   none yet. This changes how everyone merges: it needs an admin, and it is the team's
-  decision. **"Invalid rule 'merge_queue'" means the plan does not offer it.**
+  decision. **"Invalid rule 'merge_queue'" means the plan does not offer it.** The required
+  checks must report on `merge_group` — the flow check does; add the trigger to each of the
+  team's required workflows, or the queue waits until the timeout and drops the pull request.
 - `gh label create flow:epic --color 5319E7 --description "flow epic: a workstream with a state block" -R <repo>`
 - `gh project field-create <n> --owner <owner> --name Lease --data-type TEXT`, for each
   field the map needs and the board lacks.

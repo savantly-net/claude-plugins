@@ -164,7 +164,10 @@ line.
   stacked pull request that names the first in its body. Never branch a second batch from
   the main branch while the first is unmerged.
 - **The session never merges** unless `shared-change` maps to `run`. **Adding a pull request to
-  the merge queue is a merge** (`queue` mode): the same class applies.
+  the merge queue is a merge** (`queue` mode): the same class applies. `gh pr merge` queues
+  only when the repository allows auto-merge; otherwise `gh api graphql -f
+  query='mutation($p:ID!){enqueuePullRequest(input:{pullRequestId:$p}){mergeQueueEntry{position}}}'
+  -f p=<pull request node id>`.
 - **`batch` mode**: before you push, read the open `flow:verify-red` issue. While the main
   branch is red, a batch that does not fix it waits, or branches from `verifiedBranch`.
 - **Parallel lanes**: the main session alone writes to GitHub. **No subagent edits the state
