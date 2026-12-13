@@ -16,7 +16,9 @@ spike, infrastructure item or epic is open or closed against the plan, when a re
 derived status differs from the plan, or when the earliest open milestone is not the current
 phase. decisions.json, which the session writes, holds the team's decisions on top of the
 plan: {"stories": {"<STATUS.md line or map key>": {"key", "epic", "state", "requirements"}},
-"requirements": {"<id>": "shipped|partial|open|none"}, "currentPhase": "<milestone title>"}.
+"requirements": {"<id>": "shipped|partial|open|none"}, "currentPhase": "<milestone title>",
+"epics": {"<epic file>": "open|done"} for an epic a non-story unit keeps open,
+"postMvp": ["<title>", ...] when the items come from another list than STATUS.md}.
 --issues-file and --milestones-file read JSON lists instead of calling gh.
 
 Keep DIR outside the repository: it holds the project's text. Run with `python3 -I`.
@@ -642,8 +644,14 @@ def verify(a):
     if a.issues_file:
         issues = json.load(open(a.issues_file))
     else:
-        issues = load_gh(["issue", "list", "-R", a.repo, "--state", "all", "--limit", "5000",
-                          "--json", "number,state,stateReason,body,labels"], "gh issue list")
+        # gh issue list has no stateReason; the REST list has state_reason
+        r = subprocess.run(["gh", "api", f"repos/{a.repo}/issues?state=all&per_page=100", "--paginate", "--jq",
+                            '.[]|select(.pull_request==null)|{number, state:(.state|ascii_upcase), '
+                            'stateReason:((.state_reason // "")|ascii_upcase), body, labels:[.labels[]|{name}]}|@json'],
+                           capture_output=True, text=True)
+        if r.returncode:
+            sys.exit("gh api issues: " + r.stderr.strip()[:500])
+        issues = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
     if a.milestones_file:
         milestones = json.load(open(a.milestones_file))
     elif a.repo:
@@ -677,10 +685,11 @@ def verify(a):
             check("infra", it["title"], it["state"] == "done")
         for e in plan["epics"]:
             mine = [s for s in stories if s["epic"] == e["file"]]
-            check("epics", e["file"], bool(mine) and all(s["state"] == "done" for s in mine))
-        for pm in plan["post_mvp"]:
-            if pm["title"] not in m.get("postMvp", {}):
-                problems.append(f"{pm['title']}: not in the map's postMvp")
+            done = bool(mine) and all(s["state"] == "done" for s in mine)
+            check("epics", e["file"], dec.get("epics", {}).get(e["file"], "done" if done else "open") == "done")
+        for title in dec.get("postMvp") or [pm["title"] for pm in plan["post_mvp"]]:
+            if title not in m.get("postMvp", {}):
+                problems.append(f"{title}: not in the map's postMvp")
     cites = {}
     for i in issues:
         if any(l["name"] == a.epic_label for l in i.get("labels", [])):

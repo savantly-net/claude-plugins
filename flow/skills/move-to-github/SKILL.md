@@ -130,9 +130,9 @@ evidence, not the plan. The person sees only the plan.
 | 🟨 story | Open; stage `ready`, and **first in its epic's Goal**: `#<n> was in progress before the move.` A session takes only ready units, and every lease starts `null`, so `building` would strand it |
 | 🚫 story | Open; stage `ready`. A blocker that is a story or a spike → a blocked-by link. Any other blocker → a **Needs a human** entry in its epic's state block, `since` the date `git log -S` gives for the 🚫. Either one keeps a session off the unit |
 | ⬜ story | Open; stage `ready` (the first `ready` option) |
-| Epic | Open. **An epic whose units are all done** is closed after them, with the Goal `Done before the move.` |
+| Epic | Open. **An epic whose units are all done** is closed after them, with the Goal `Done before the move.` An open infrastructure item or follow-up unit keeps its epic open: record it under `epics` in the decisions file. Its milestone is the phase of its first open unit, else of its last unit |
 | Infrastructure item | A unit titled `Infra: <item>`: a sub-issue of the epic whose component it serves (`plan/infrastructure.md`), else of the first epic of its phase; its phase's milestone; its state as a story |
-| Post-MVP item | An issue with no milestone, no parent and no stage, its body `Post-MVP, from plan/mvp-scope.md. Not scheduled.` and the change id when the scope names one |
+| Post-MVP item | An issue with no milestone, no parent and no stage, its body `Post-MVP, from plan/mvp-scope.md. Not scheduled.` and the change id when the scope names one. When the plan keeps a fuller list (a deferred-epics table), use it, and name its items under `postMvp` in the decisions file |
 | Open decision | Stays in `plan/open-questions.md`. A decision that a pointer's queue holds moves with that queue |
 | Phase | A milestone, created in plan order, titled with the phase heading. The gate is its checklist |
 
@@ -151,6 +151,9 @@ open. Record the current phase in the decisions file when it changes.
 **Infrastructure ids such as `#2` are not issue numbers.** On GitHub, `#2` links to issue 2
 and adds an event to it. The helper lists each one in text that moves (a pointer, a gist).
 Replace it with the new issue number of that item, or with the item's name.
+
+**A story's milestone is the phase its `STATUS.md` line sits in.** An epic can span phases,
+so the story's own phase is the better record.
 
 **Every issue ends its body with its source key**, as in `github.md` step 6.3. The map
 `plan/published.json` adds two keys to step 6.1's format: `"infra":{"<item>":<n>}` and
@@ -256,8 +259,10 @@ Create the branch `flow/move-to-github`, and write `github.md` step 4's files wi
 changes. Then:
 
 - **`AGENTS.md` (or `CLAUDE.md`)**: replace the section `Dev process — the session flywheel
-  (flow …)` with `templates-github.md` §1. **Keep the filled-in Action classes**, and add
-  `tracker` as `run`. Every other line of the file stays.
+  (flow …)` with `templates-github.md` §1. Fill in `<date>` in the heading only: the rule
+  text keeps `Rejected (<date>):` as a placeholder. **Keep the filled-in Action classes**, and
+  add `tracker` as `run`. A line outside the section that sends the reader to a pointer
+  ("start each session at `NEXT_SESSION.md`") is corrected; every other line stays.
 - **Remove** `STATUS.md`, the root `NEXT_SESSION.md` and each workstream's `NEXT_SESSION.md`.
   Other files in a workstream directory stay. Git holds the history.
 - **The requirement tables**: remove the Status column and the tracked-table preamble, and
@@ -269,8 +274,10 @@ changes. Then:
 - **`plan/published.json`**, as written in step 6.
 - **`docs/limits.json`**: remove the entries of the removed files. **`docs/HANDBOOK.md`**: add
   the **Hot-file lanes** section of `templates-github.md` §3 when it has none.
-- **Other references**: `git grep -n "STATUS.md\|NEXT_SESSION"`. Correct scaffold text, and
-  name the rest (a README, a script, a CI step) in the pull request body.
+- **Other references**: `git grep -n "STATUS.md\|NEXT_SESSION"`. Correct scaffold text — the
+  handbook's fixed sections name `STATUS.md` and the pointer in two or three lines — and name
+  the rest (a README, a script, a CI step) in the pull request body. A cap the new text
+  passes rises in the same commit, and the pull request body says so.
 
 Run the cap check and `node --check .github/flow/flow-check.mjs`. Then open the pull request.
 Its body starts with the deploy impact: "Nothing deploys. Adds a non-required check and a
