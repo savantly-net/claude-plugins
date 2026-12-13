@@ -238,7 +238,7 @@ the REST lists, not search: search lags by minutes.
 
 1. **The map file**: `plan/published.json` beside the plan, `{"milestones":{"<phase>":<n>},
    "epics":{"<epic file name>":<n>},"stories":{"<epic file name>#<story heading>":<n>},
-   "spikes":{"<spike title>":<n>}}`.
+   "spikes":{"<spike title>":<n>}}`. `/flow:move-to-github` adds `infra` and `postMvp`, in the same form.
    Read it first — from disk, then from the default branch and the open publish branch.
    Write it to disk after **every** create, before the next call. At the end, commit it with
    the `Published:` lines on a branch `flow/publish-<plan name>` (or the install branch, when

@@ -67,7 +67,8 @@ covers them. A few changed what is on disk; check for each one by its effect:
   `(flow <version>, installed <date>)`.
 - **1.15.0 — the GitHub tracker.** A new option, not a change to the files tracker. A
   files-tracker project needs nothing. Moving a project from files to GitHub is not an
-  upgrade: it is `/create-flywheel` with the GitHub tracker, and its plan is published.
+  upgrade: it is `/flow:move-to-github` (1.16.0), which carries the status with it.
+- **1.16.0 — the move to GitHub.** A new skill; no change to an installed project.
 
 ## Process
 
