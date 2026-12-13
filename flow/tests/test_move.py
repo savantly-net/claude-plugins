@@ -303,5 +303,86 @@ class Move(unittest.TestCase):
         self.assertIn("`#2` in pointer billing: operational", md)
 
 
+
+COMPACT_STATUS = """# Demo — Build Status
+
+**Current phase: Phase 2 — Play.** Gate 1 closed.
+
+## Phase 1 — Core
+
+Gate (machine only):
+- [x] The unit tests pass in CI.
+
+### Stories
+- [x] 1.1 to 1.3, 2.1 (2026-12-09 to 2026-12-10). Gists: design docs. 2.7e-14 m max error.
+- [x] 2.2 Picker (default `blue`), 2.3 Stick, 2.4 Roll (2026-12-12).
+
+**Phase 1 gate:** ✅ (2026-12-10).
+
+## Phase 2 — Play
+
+Gate:
+- [ ] 👤 The developer plays a rack on a phone.
+
+### Stories
+- [ ] 2.5 Phone check (👤)
+
+**Phase 2 gate:** ⬜
+
+## Post-MVP backlog (plan/mvp-scope.md)
+
+CH-1 other rule sets · CH-2 two players · CH-A more themes
+"""
+
+COMPACT_EPIC1 = "# Epic: Core\n\n### 1.1 Table model\n**Refs:** FR-1\n\n### 1.2 Motion\n**Refs:** FR-1\n\n### 1.3 Collisions\n**Refs:** FR-2\n"
+COMPACT_EPIC2 = ("# Epic: Play\n\n### 2.1 Aim\n**Refs:** FR-3\n\n### 2.2 Picker\n\n### 2.3 Stick\n\n### 2.4 Roll\n\n"
+                 "### 2.5 Phone check\n**Refs:** FR-3\n\n### 2.7 Unrelated\n")
+COMPACT_REQ = """| ID | Requirement | Status |
+|---|---|---|
+| FR-1 | Table | ✅ Done (1.1, 1.2). |
+| FR-2 | Collide | 🟨 Sim only (1.3). No browser check. |
+| FR-3 | Aim | ✅ 2.1. Amended (12-12): auto-aim is on. |
+"""
+
+
+class Compacted(unittest.TestCase):
+    """The shapes a capped STATUS.md takes in a real project."""
+
+    @classmethod
+    def setUpClass(cls):
+        r, cls.out = tempfile.mkdtemp(), tempfile.mkdtemp()
+        write(r, "STATUS.md", COMPACT_STATUS)
+        write(r, "plan/epics/epic-01-core.md", COMPACT_EPIC1)
+        write(r, "plan/epics/epic-02-play.md", COMPACT_EPIC2)
+        write(r, "plan/epics/post-mvp.md", "# Deferred epics\n\n| Epic | Change |\n|---|---|\n| Rules | CH-1 |\n")
+        write(r, "requirements/functional.md", COMPACT_REQ)
+        subprocess.run([sys.executable, "-I", HELPER, "parse", "--root", r, "--out", cls.out, "--repo-dir", r],
+                       check=True, capture_output=True)
+        cls.p = json.load(open(os.path.join(cls.out, "move.json")))
+
+    def test_id_lists_and_ranges_expand(self):
+        state = {s["key"].split("#")[1]: s["state"] for s in self.p["stories"] if s["key"]}
+        for h in ("1.1 Table model", "1.2 Motion", "1.3 Collisions", "2.1 Aim", "2.2 Picker", "2.3 Stick", "2.4 Roll"):
+            self.assertEqual(state.get(h), "done", h)
+        self.assertEqual(state["2.5 Phone check"], "todo")
+        self.assertNotIn("2.7 Unrelated", state)  # 2.7e-14 is a number, not a story id
+        self.assertEqual([s["key"] for s in self.p["unlisted_stories"]], ["epic-02-play.md#2.7 Unrelated"])
+
+    def test_a_gate_with_a_qualifier(self):
+        self.assertEqual(len(self.p["phases"][0]["clauses"]), 1)
+        self.assertTrue(all("unit tests" not in s["raw"] for s in self.p["stories"]))
+
+    def test_post_mvp_on_one_line_and_files_that_are_not_epics(self):
+        self.assertEqual([x["title"] for x in self.p["post_mvp"]], ["CH-1 other rule sets", "CH-2 two players", "CH-A more themes"])
+        self.assertEqual(self.p["not_epics"], ["post-mvp.md"])
+
+    def test_the_emoji_decides_and_an_amendment_is_kept(self):
+        rows = {r["id"]: r for r in self.p["requirements"]}
+        self.assertEqual(rows["FR-3"]["class"], "shipped")
+        self.assertTrue(rows["FR-3"]["keep_as_amendment"])
+        self.assertEqual(rows["FR-2"]["finding"], "partial in the table; every story that cites it is done")
+        self.assertIsNone(rows["FR-1"]["finding"])
+
+
 if __name__ == "__main__":
     unittest.main()

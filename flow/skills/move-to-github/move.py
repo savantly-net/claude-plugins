@@ -126,7 +126,7 @@ def parse_status(path):
                 phase["gate_state"] = "done" if st == "done" else "open"
                 i += 1
                 continue
-            m = re.match(r"^\**gate\**\s*:\**\s*(.*)$", s, re.I)
+            m = re.match(r"^\**gate\b[^:*]*\**\s*:\**\s*(.*)$", s, re.I)
             if m:
                 phase["gate"] = m.group(1).strip()
                 sub = "gate"
@@ -172,7 +172,11 @@ def parse_status(path):
             if m:
                 out["post_mvp"].append({"title": m.group(1).strip(), "raw": s})
             elif s and not s.startswith((">", "---", "<")):
-                out["unplaced"].append({"where": "post-MVP", "line": s})
+                parts = [x.strip() for x in re.split(r"\s+[·•;]\s+", s) if x.strip()]
+                if len(parts) > 1:
+                    out["post_mvp"] += [{"title": x, "raw": s} for x in parts]
+                else:
+                    out["unplaced"].append({"where": "post-MVP", "line": s})
         i += 1
     for p in out["phases"]:
         p["gate"] = p["gate"].strip()
@@ -213,14 +217,56 @@ def parse_epics(epics_dir):
     return epics
 
 
+def split_epics(epics):
+    return [e for e in epics if e["stories"]], [e["file"] for e in epics if not e["stories"]]
+
+
+HEAD_ID_RE = re.compile(r"^([A-Za-z]{0,4}-?[A-Za-z]{0,4}\d+(?:[.-][A-Za-z]{0,4}\d+)*)[:.]?\s")
+RANGE_RE = re.compile(r"(?<![\w.-])([A-Za-z]{0,4}-?)(\d+)\.(\d+)\s*(?:to|–|—)\s*(?:\1)?(\d+)\.(\d+)(?![\w.-])")
+
+
+def line_ids(text, known):
+    """The story ids a compacted line names: '0.2, 1.1 to 1.6, 10.4 Picker, 10.5 Stick (date)'.
+    Only ids that head an epic story count, and only before the line's first date."""
+    head = DATE_RE.split(strip_emoji(text), maxsplit=1)[0]
+    found = []
+    for m in RANGE_RE.finditer(head):
+        pre, a1, a2, b1, b2 = m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5))
+        if a1 == b1 and a2 <= b2:
+            found += [f"{pre}{a1}.{k}" for k in range(a2, b2 + 1)]
+    for m in re.finditer(r"(?<![\w.-])([A-Za-z]{0,4}-?[A-Za-z]{0,4}\d+(?:[.-][A-Za-z]{0,4}\d+)*)(?![\w-]|\.\d)", head):
+        found.append(m.group(1))
+    out = []
+    for f in found:
+        if f.lower() in known and known[f.lower()] not in out:
+            out.append(known[f.lower()])
+    return out
+
+
 def match_stories(status, epics):
     """Join STATUS.md story lines to epic stories: exact title, then the id in the heading, then close titles."""
     by_norm = {}
     for e in epics:
         for s in e["stories"]:
             by_norm.setdefault(norm(s["heading"]), []).append((e, s))
+    known = {}
+    for e in epics:
+        for s in e["stories"]:
+            m = HEAD_ID_RE.match(s["heading"])
+            if m:
+                known.setdefault(m.group(1).lower(), (e, s))
     used, matches = set(), []
     for line in status["stories"]:
+        ids = line_ids(line["raw"], known)
+        if len(ids) > 1:
+            for e, s in ids:
+                if s["key"] in used:
+                    continue
+                used.add(s["key"])
+                matches.append({**line, "id": HEAD_ID_RE.match(s["heading"]).group(1), "title": s["heading"],
+                                "key": s["key"], "epic": e["file"], "matched_by": "id list",
+                                "requirements": s["requirements"]})
+            continue
         cand, how = by_norm.get(norm(line["title"]), []), "title"
         if not cand and line["id"]:
             rx = re.compile(r"(?<![\w.-])" + re.escape(line["id"]) + r"(?![\w.-])", re.I)
@@ -249,6 +295,9 @@ def match_stories(status, epics):
 
 def classify(raw):
     low = raw.lower()
+    for e, c in (("✅", "shipped"), ("🟨", "partial"), ("🟡", "partial"), ("⬜", "open"), ("🚫", "open")):
+        if e in raw:
+            return c
     if "defer" in low:
         return "deferred"
     if "amend" in low:
@@ -317,9 +366,11 @@ def parity(rows, stories, unlisted):
             finding = None
         elif t == "partial" and d in ("partial", "open", "none"):
             finding = None if d == "partial" else "partial in the table; the stories say " + d
+        elif t == "partial" and d == "shipped":
+            finding = "partial in the table; every story that cites it is done"
         else:
             finding = f"the table says {t}; the stories say {d}"
-        keep = t in ("deferred", "amended", "partial", "unknown")
+        keep = t in ("deferred", "amended", "partial", "unknown") or bool(re.search(r"\b(?:amend|defer)", row["status"], re.I))
         out.append({**row, "derived": d, "finding": finding, "keep_as_amendment": keep})
     return out
 
@@ -457,7 +508,7 @@ def parse(a):
         r = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
         repo_dir = r.stdout.strip() if r.returncode == 0 else None
     status = parse_status(status_path)
-    epics = parse_epics(os.path.join(root, "plan", "epics"))
+    epics, not_epics = split_epics(parse_epics(os.path.join(root, "plan", "epics")))
     stories, unlisted = match_stories(status, epics)
     rows = parse_requirements(os.path.join(root, "requirements"))
     par = parity(rows, stories, unlisted)
@@ -494,7 +545,7 @@ def parse(a):
             "stories": stories, "unlisted_stories": unlisted, "spikes": status["spikes"],
             "infra": status["infra"], "decisions": status["decisions"], "post_mvp": status["post_mvp"],
             "unplaced": status["unplaced"], "requirements": par, "workstreams": streams,
-            "infra_hash_refs": hash_refs}
+            "infra_hash_refs": hash_refs, "not_epics": not_epics}
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "move.json"), "w") as f:
         json.dump(plan, f, indent=1, ensure_ascii=False)
@@ -518,7 +569,10 @@ def report(p):
         c = e["counts"]
         L.append(f"| {e['file']} | {', '.join(e['phases']) or '(none)'} | {c['done']} | {c['building']} | "
                  f"{c['blocked']} | {c['todo']} | {c['unlisted']} |")
-    odd = [s for s in p["stories"] if s["matched_by"] != "title"]
+    lists = [s for s in p["stories"] if s["matched_by"] == "id list"]
+    if lists:
+        L += ["", f"{len(lists)} stories came from lines that list several ids. Each takes its line's state."]
+    odd = [s for s in p["stories"] if s["matched_by"] not in ("title", "id list")]
     if odd:
         L += ["", "## Story lines to check", ""]
         for s in odd:
@@ -531,6 +585,8 @@ def report(p):
     if p["infra_hash_refs"]:
         L += ["", "## Infrastructure ids that GitHub would read as issue numbers", ""]
         L += [f"- `{h['ref']}` in {h['where']}" for h in p["infra_hash_refs"]]
+    if p.get("not_epics"):
+        L += ["", "Files in `plan/epics/` with no stories (not published as epics): " + ", ".join(p["not_epics"])]
     done_epics = [e["file"] for e in p["epics"] if e["all_done"]]
     if done_epics:
         L += ["", "Epics with every story done (closed after the publish): " + ", ".join(done_epics)]

@@ -106,6 +106,10 @@ Hold step 5's GitHub writes for this skill's one approval in step 6.
 Run `parse`. Read `move.md`, then `move.json` for what you must judge. The helper's output is
 evidence, not the plan. The person sees only the plan.
 
+- **Compacted lines.** A `STATUS.md` that its cap compacted lists several stories on one
+  line (`0.2, 1.1 to 1.6, 2.1 (dates)`). The helper expands the ids and ranges that head an
+  epic story, and each story takes the line's state. Check the count against the pointer's
+  own count, when it gives one.
 - **Story lines to check.** A line matched by its id or by a close title: read the line and the
   epic story, and confirm the match. **A line with no epic story** (an ad hoc fix, a story
   added after the blueprint) still needs an issue: propose the epic it belongs to, from its
@@ -180,6 +184,13 @@ will derive.
   closed issue, `Shipped before the move to GitHub`, with no parent and no milestone, and a
   `Requirements:` line that lists these rows. Their derived status then reads shipped. The
   other option is an amendment on each row; then GitHub derives "no story".
+- **Partial in the table, and every story that cites it is done.** The row records a gap
+  that no story carries: a check not run, a half not built ("no browser check", "phone
+  open"). GitHub would derive shipped and lose it. Recommend **a follow-up unit for each kind
+  of gap**, open and ready, with a `Requirements:` line that lists its rows (for example one
+  `Browser checks` unit, one `Phone checks` unit), in the epic that owns most of the rows.
+  The derived status then reads partial. The other option is an amendment on each row; then
+  GitHub derives shipped.
 - **Deferred, amended, partial or unknown** rows keep their disposition as a dated amendment
   when step 8 removes the Status column: `(<the status text>; recorded at the move to GitHub, <date>)`
   at the end of the requirement's text.
