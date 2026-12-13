@@ -1,6 +1,6 @@
 ---
 name: create-flywheel
-description: Scaffold the session-flywheel dev process for a project — tracked requirement tables, STATUS.md, per-workstream NEXT_SESSION pointers, HANDBOOK, and the session protocol written into AGENTS.md. Works on fresh /create-blueprint output (greenfield mode) or an existing codebase (adopt mode, with an optional two-direction spec audit). Multi-developer safe.
+description: Scaffold the session-flywheel dev process for a project — tracked requirement tables, STATUS.md, per-workstream NEXT_SESSION pointers, HANDBOOK, and the session protocol written into AGENTS.md. Works on fresh /create-blueprint output (greenfield mode) or an existing codebase (adopt mode, with an optional two-direction spec audit). Multi-developer safe. With the GitHub tracker, the status lives in GitHub instead — epics are issues, stories are sub-issues, phases are milestones, dependencies are blocked-by links, and a lease with a PR check keeps a swarm of agents off each other's files; it publishes the blueprint to GitHub, or hands off to /adopt-backlog for an existing issue backlog.
 argument-hint: [path/to/project-or-repo]
 allowed-tools: Read Grep Glob Write Edit Bash
 ---
@@ -37,6 +37,28 @@ Two facts in it are not recoverable from git, and they now go where a reader alr
 **The reasoning for an amendment goes into the pull request body and the commit message that make it**: `git blame` on the row finds the commit, and the pull request survives a squash merge. A story with no rejected option and no gap writes nothing extra. A project that already has `docs/history/` keeps it as read-only record.
 
 ## Process
+
+### 0. Choose the tracker — a decision, so ask
+
+The tracker is where status, the pointer and the claims live. The plan (requirements,
+design docs, ADRs, the handbook) stays in files under both.
+
+| | **Files** (default) | **GitHub** |
+|---|---|---|
+| Status, pointer | `STATUS.md`, `NEXT_SESSION.md` | Issues, sub-issues, milestones, a state block in each epic |
+| Fits | One developer, or a few workstreams with one owner each | Many agents on one repository; a team that already works from GitHub issues and a board |
+| Claims on files | One workstream per owner, by convention | A lease per epic, enforced by a PR check |
+
+Recommend **GitHub** when the repository already has a live board or a large issue backlog,
+or when several agents will work it at once; otherwise **files**. **With GitHub, read
+`github.md` beside this file now: it replaces steps 1 to 4 below**, and it finds the
+blueprint itself when one exists. With files, ask the tracker in the same message as step
+1's mode and layout: one confirmation, not two.
+
+| | No issue backlog | An issue backlog already exists |
+|---|---|---|
+| **Files tracker** | Greenfield or adopt mode, below | Adopt mode, below; the issues stay where they are |
+| **GitHub tracker** | `github.md`; it publishes the blueprint | `github.md`, then `/flow:adopt-backlog` turns the issues into epics |
 
 ### 1. Locate and classify
 
@@ -101,4 +123,4 @@ Summarize what was created and state the first pointer's goal. Remind the user: 
 - **Respect the repo's layout** — `docs/` at root, `projects/<name>/`, whatever exists. The system is the seven roles, not the seven paths.
 - **Never write a self-invalidating fact into a scaffolded file** — no commit counts, no HEAD SHAs in `STATUS.md` or any pointer, and no list of spent branch names. The test is whether the next ordinary action makes it wrong.
 - **Never gitignore a pointer.** If parallel developers are colliding, the fix is one pointer per workstream, not an untracked one.
-- **Do not install a task tracker, board, or tooling** — this is files-in-git by design; status updates ride the same commits as the work they describe.
+- **Install no tracker but the one step 0 chose.** The files tracker is files-in-git by design: status updates ride the same commits as the work they describe. The GitHub tracker uses the team's existing board, or one board it proposes when there is none — never a second one.

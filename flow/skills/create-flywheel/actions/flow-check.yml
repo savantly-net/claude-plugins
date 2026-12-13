@@ -1,0 +1,54 @@
+# flow: leases, hot-file lanes and the epic state block.
+# Installed by /flow:create-flywheel. Make "flow / pr" a required check
+# when the team is ready; until then it reports and blocks nothing.
+name: flow
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  issues:
+    types: [opened, edited, labeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: flow-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      # The base branch holds the trusted config and script; the PR cannot change its own check.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # Until the install PR merges, the base branch has no check: skip, do not fail.
+      - run: |
+          if [ ! -f .github/flow/flow-check.mjs ] || [ ! -f .github/flow.json ]; then
+            echo "flow is not on the base branch yet; nothing to check."; exit 0
+          fi
+          node .github/flow/flow-check.mjs pr "${{ github.event.pull_request.number }}"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  state-block:
+    if: github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'flow:epic')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: |
+          if [ ! -f .github/flow/flow-check.mjs ] || [ ! -f .github/flow.json ]; then exit 0; fi
+          node .github/flow/flow-check.mjs lint "${{ github.event.issue.number }}"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

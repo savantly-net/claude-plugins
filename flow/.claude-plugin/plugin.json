@@ -1,6 +1,6 @@
 {
   "name": "flow",
-  "description": "Spec-to-shipped workflow: idea → requirements → plan → a session process that compounds context across sessions and developers",
-  "version": "1.14.0",
+  "description": "Spec-to-shipped workflow: idea → requirements → plan → a session process that compounds context across sessions and developers. Tracks status in files, or in GitHub issues, milestones and a board for a swarm of agents.",
+  "version": "1.15.0",
   "license": "Apache-2.0"
 }
