@@ -1,7 +1,7 @@
 ---
 name: turn-flywheel
-description: Turn the session flywheel — open a session (orient from the workstream's NEXT_SESSION.md, verify its claims against the code, then start the next unit of work — or a batch of several, when several are live and touch separate files — or propose when there is a real choice) or close one (the landing ritual: STATUS line, requirement rows, design amendments with any rejected option, then rewrite the pointer). Use at the start of a session on a flywheel project; the close fires by itself when the work lands. Companion to /create-flywheel, which installs the process. LOOP MODE, the `loop` argument, makes the session declare the outcome of its own turn in a machine-readable block, so a runner can drive sessions unattended.
-argument-hint: [workstream-slug] | close | ask | loop
+description: Turn the session flywheel — open a session (orient from the workstream's NEXT_SESSION.md, verify its claims against the code, then start the next unit of work — or a batch of several, when several are live and touch separate files — or propose when there is a real choice) or close one (the landing ritual: STATUS line, requirement rows, design amendments with any rejected option, then rewrite the pointer). Use at the start of a session on a flywheel project; the close fires by itself when the work lands. Companion to /create-flywheel, which installs the process. LOOP MODE, the `loop` argument, makes the session declare the outcome of its own turn in a machine-readable block, so a runner can drive sessions unattended. With the GitHub tracker, the pointer is the state block of an epic issue and a lease claims the epic's files.
+argument-hint: [workstream-slug | epic-number] | close | ask | loop
 ---
 
 # Turn the Flywheel
@@ -55,8 +55,14 @@ this file. `loop` composes with a slug, which scopes the run. Do not pair `loop`
 If a workstream is genuinely named `close`, `ask`, or `loop`, say what you read it as
 and confirm before acting.
 
-If the target project has no `STATUS.md` / `NEXT_SESSION.md`,
-stop and say so: it has not been scaffolded, and `/create-flywheel` is the skill for that.
+**Which tracker.** When the repository has `.github/flow.json` with `"tracker": "github"`,
+the project tracks its status in GitHub: **read `github-tracker.md` beside this file now.**
+It names the sections of this skill it replaces — where the pointer is read and written,
+the lease, the pull request rules and the close — and every other rule here applies
+unchanged. The argument may then be an epic number.
+
+If the target project has no `STATUS.md` / `NEXT_SESSION.md` and no `.github/flow.json` that
+names the GitHub tracker, stop and say so: it has not been scaffolded, and `/create-flywheel` is the skill for that.
 
 ---
 
@@ -1082,8 +1088,8 @@ actions of class `run`, each recorded. Nothing else.
   otherwise.** If the close's own branch is in flight while the file says nothing
   is, name that one exception and what it touches. **The next session must be able
   to tell the close's own pull request from somebody else's work.**
-- **Do not install tooling, boards, or trackers.** This is files-in-git by design;
-  status updates ride the same commits as the work they describe.
+- **Do not install tooling, boards, or trackers.** The tracker is the one `/create-flywheel`
+  installed. With files, status updates ride the same commits as the work they describe.
 - **Stay in your own lane.** One pointer per workstream.
   If you are about to edit a file another workstream owns, that is the signal to
   stop and say so — not to merge on their behalf.

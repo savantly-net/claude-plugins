@@ -2,7 +2,10 @@
 
 Every file these skills write to disk follows the rules below: requirements, acceptance
 criteria, architecture and design docs, ADRs, epics, spikes, `STATUS.md`, `Rejected:`
-lines, `HANDBOOK.md`, and the `NEXT_SESSION.md` pointers.
+lines, `HANDBOOK.md`, and the `NEXT_SESSION.md` pointers — or, with the GitHub tracker, epic
+and story issue bodies, milestone gates, and the state block in each epic. Comments a
+session posts on GitHub are conversation, not artifacts, but they keep to the same sentence
+rules.
 
 The rules are the enforceable core of **ASD-STE100 Simplified Technical English**. That
 specification also carries an approved dictionary of about 900 words, which a session

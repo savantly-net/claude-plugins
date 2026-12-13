@@ -65,6 +65,9 @@ covers them. A few changed what is on disk; check for each one by its effect:
   protocol has a **Who acts** rule.
 - **1.13.0 — a version stamp.** The protocol section's heading names the plugin version:
   `(flow <version>, installed <date>)`.
+- **1.15.0 — the GitHub tracker.** A new option, not a change to the files tracker. A
+  files-tracker project needs nothing. Moving a project from files to GitHub is not an
+  upgrade: it is `/create-flywheel` with the GitHub tracker, and its plan is published.
 
 ## Process
 
@@ -75,8 +78,18 @@ If arguments were given, treat `$ARGUMENTS` as the project directory. Otherwise 
 `projects/<name>/`. Find the file that holds the protocol: `AGENTS.md`, or `CLAUDE.md` when
 that is the repo's convention.
 
-- **No `STATUS.md` and no `NEXT_SESSION.md`** → the project is not scaffolded. Stop and name
-  `/create-flywheel`.
+- **`.github/flow.json` with `"tracker": "github"`** → a GitHub-tracker project. It has no
+  `STATUS.md` and no pointers, and you never create them. Compare instead:
+  `.github/flow/flow-check.mjs` against `../create-flywheel/actions/` (replace it whole: it
+  holds no project facts, which live in `.github/flow.json`); the two workflows against the
+  same folder — **carry the template's changes in, and keep what the install filled in**:
+  the epic label, the schedule, the setup steps and the secrets of `flow-verify.yml`, and
+  any trigger or step the team added; the `AGENTS.md` protocol section against
+  `../create-flywheel/templates-github.md` §1; and the config keys against
+  `../../reference/github-tracker.md` (add a key that is missing with its default; never
+  change a value). The handbook and the caps follow the steps below.
+- **No `STATUS.md`, no `NEXT_SESSION.md`, and no `.github/flow.json`** → the project is not
+  scaffolded. Stop and name `/create-flywheel`.
 - **The working tree has uncommitted changes** → stop and say so. An upgrade goes in its own
   commit, never mixed with story work.
 

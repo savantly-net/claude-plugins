@@ -1,0 +1,113 @@
+# flow batch verify. Installed only when verify.mode is "batch" — an advanced mode for a slow
+# suite that even a merge queue cannot run often enough (hours long, or scarce environments).
+# Runs the slow suite (verify.full) on the head of the main branch. On green it moves the
+# verified branch forward to that commit; deploys read from the verified branch only.
+# On red it opens or updates one issue that lists the commits since the last verified one;
+# the next green run closes that issue.
+#
+# /flow:create-flywheel fills in: the cron line (verify.batchEvery), the setup steps and the
+# secrets that verify.full needs. The branches come from the repository and the config. A team reviews this file before it merges.
+#
+# A push made with GITHUB_TOKEN starts no other workflow. A deploy that must start when the
+# verified branch moves uses `on: workflow_run` for "flow verify" (conclusion success),
+# or this job pushes with a GitHub App token instead.
+name: flow verify
+
+on:
+  schedule:
+    - cron: "0 */2 * * *" # verify.batchEvery
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: flow-verify
+  cancel-in-progress: false
+
+env:
+  MAIN: ${{ github.event.repository.default_branch || github.ref_name }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.MAIN }}
+          fetch-depth: 0
+
+      - name: Find the range to verify
+        id: range
+        run: |
+          VERIFIED=$(jq -r '.verify.verifiedBranch // "verified"' .github/flow.json)
+          echo "VERIFIED=$VERIFIED" >> "$GITHUB_ENV"
+          head=$(git rev-parse HEAD)
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          if git rev-parse --verify -q "origin/$VERIFIED" >/dev/null; then
+            base=$(git rev-parse "origin/$VERIFIED")
+          else
+            base=""
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          if [ "$base" = "$head" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+
+      # Setup steps for verify.full go here (runtime, CLI login, environment reservation).
+
+      - name: Run verify.full
+        id: full
+        if: steps.range.outputs.skip == 'false'
+        continue-on-error: true
+        run: |
+          cmd=$(jq -r '.verify.full // empty' .github/flow.json)
+          if [ -z "$cmd" ]; then echo "verify.full is empty in .github/flow.json" >&2; exit 1; fi
+          bash -c "$cmd"
+
+      - name: Advance the verified branch
+        if: steps.range.outputs.skip == 'false' && steps.full.outcome == 'success'
+        run: |
+          base="${{ steps.range.outputs.base }}"
+          head="${{ steps.range.outputs.head }}"
+          if [ -n "$base" ] && ! git merge-base --is-ancestor "$base" "$head"; then
+            echo "::error::$VERIFIED is not an ancestor of $MAIN. A person resolves this; the job does not force-push." >&2
+            exit 1
+          fi
+          git push origin "$head:refs/heads/$VERIFIED"
+
+      - name: Close the red issue
+        if: steps.range.outputs.skip == 'false' && steps.full.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for n in $(gh issue list --label flow:verify-red --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "The slow suite passed on \`$MAIN\` at ${{ steps.range.outputs.head }}. \`$VERIFIED\` moved there."
+          done
+
+      - name: Report red
+        if: steps.range.outputs.skip == 'false' && steps.full.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          base="${{ steps.range.outputs.base }}"
+          head="${{ steps.range.outputs.head }}"
+          range="${base:+$base..}$head"
+          {
+            echo "The slow suite failed on \`$MAIN\` at $head."
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "Commits since the last verified commit (newest first):"
+            echo
+            git log --format='- %h %s' "$range" | head -100
+            echo
+            echo "A session finds the culprit from the failing tests first: a failing test points at the PRs that changed its code. When that does not settle it, bisect the range. The fix or the revert merges; the deploy waits on a green run."
+          } > body.md
+          existing=$(gh issue list --label flow:verify-red --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh label create flow:verify-red --color B60205 --description "flow: main failed the slow suite" 2>/dev/null || true
+            gh issue create --title "flow verify: $MAIN is red" --label flow:verify-red --body-file body.md
+          fi
+          exit 1
