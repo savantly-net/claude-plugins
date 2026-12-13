@@ -21,23 +21,53 @@ const END = "<!-- /flow:state -->";
 
 // ---------- pure helpers (exported for tests) ----------
 
-export function globToRegExp(glob) {
-  let re = "";
+// Matching runs in O(glob x path) time: a regex built from a glob such as "**a**a**a**b" backtracks
+// exponentially, and a territory is text anyone with the epic can edit.
+function globTokens(glob) {
+  const t = [];
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
-    if (c === "*") {
-      if (glob[i + 1] === "*") {
-        i++;
-        if (glob[i + 1] === "/") { i++; re += "(?:.*/)?"; } else { re += ".*"; }
-      } else re += "[^/]*";
-    } else if (c === "?") re += "[^/]";
-    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    if (c === "*" && glob[i + 1] === "*") {
+      i++;
+      if (glob[i + 1] === "/") { i++; t.push("**/"); } else t.push("**");
+    } else if (c === "*") t.push("*");
+    else if (c === "?") t.push("?");
+    else t.push(c);
   }
-  return new RegExp("^" + re + "$");
+  return t;
 }
 
 export function matches(file, glob) {
-  return globToRegExp(glob).test(file);
+  const t = globTokens(glob), n = file.length;
+  // cur[j]: the tokens so far can match file[0..j).
+  let cur = new Array(n + 1).fill(false);
+  cur[0] = true;
+  for (const tok of t) {
+    const next = new Array(n + 1).fill(false);
+    if (tok === "**") {
+      let any = false;
+      for (let j = 0; j <= n; j++) { any = any || cur[j]; next[j] = any; }
+    } else if (tok === "**/") {
+      // Zero segments, or any text that ends in "/".
+      let any = false;
+      for (let j = 0; j <= n; j++) {
+        if (cur[j]) next[j] = true;
+        if (j > 0 && file[j - 1] === "/" && any) next[j] = true;
+        any = any || cur[j];
+      }
+    } else if (tok === "*") {
+      let run = false;
+      for (let j = 0; j <= n; j++) {
+        if (j > 0 && file[j - 1] === "/") run = false;
+        run = run || cur[j];
+        next[j] = run;
+      }
+    } else {
+      for (let j = 1; j <= n; j++) next[j] = cur[j - 1] && (tok === "?" ? file[j - 1] !== "/" : file[j - 1] === tok);
+    }
+    cur = next;
+  }
+  return cur[n];
 }
 
 export function fixedPrefix(glob) {
@@ -90,8 +120,13 @@ export function parseStateBlock(body, maxBytes = 6000) {
     errors.push(`The json block does not parse: ${err.message}`);
     return { ok: false, errors, state: null, bytes };
   }
+  if (state === null || typeof state !== "object" || Array.isArray(state)) {
+    errors.push("The json block must hold an object.");
+    return { ok: false, errors, state: null, bytes };
+  }
   if (state.flowState !== 1) errors.push(`"flowState" must be 1.`);
   const l = state.lease;
+  const before = errors.length;
   if (l !== null && l !== undefined) {
     if (typeof l !== "object" || Array.isArray(l)) errors.push(`"lease" must be an object or null.`);
     else {
@@ -104,7 +139,8 @@ export function parseStateBlock(body, maxBytes = 6000) {
         errors.push(`"lease.expires" must be an ISO 8601 time with a zone, for example 2026-12-13T18:00:00Z.`);
     }
   } else if (l === undefined) errors.push(`"lease" must be present (use null for no lease).`);
-  return { ok: errors.length === 0, errors, state, bytes };
+  // leaseOk: the lease can be enforced, even when the block breaks another rule (its size).
+  return { ok: errors.length === 0, errors, state, bytes, leaseOk: errors.length === before };
 }
 
 // A lease is active until it expires, and past that while an open pull request names its epic:
@@ -163,8 +199,8 @@ export function judgePr({ prNumber, prBody, epicParents = [], baseIsDefault = tr
         : `PR #${prNumber} has no epic: it closes no sub-issue of an epic. Add "Closes #<unit>" for a unit of the epic, or a line "Epic: #<issue>".`;
       (config.requireEpic ? errors : warnings).push(msg);
     }
+    // Tier 0 waives the epic, not another epic's territory or a held lane.
     for (const f of files) {
-      if (tierOf(f, tiers) === 0) continue;
       for (const lane of hotLanesOf(f, config.hotFiles)) {
         const holder = leases.find((x) => (x.lease.hot || []).includes(lane));
         if (holder) errors.push(`${f}: hot-file lane "${lane}" is held by epic #${holder.epic} (${holder.lease.holder}).`);
@@ -189,7 +225,6 @@ export function judgePr({ prNumber, prBody, epicParents = [], baseIsDefault = tr
   }
   const others = leases.filter((x) => x.epic !== epicNo);
   for (const f of files) {
-    if (tierOf(f, tiers) === 0) continue;
     const lanes = hotLanesOf(f, config.hotFiles);
     if (lanes.length) {
       for (const lane of lanes) {
@@ -204,7 +239,7 @@ export function judgePr({ prNumber, prBody, epicParents = [], baseIsDefault = tr
       errors.push(`${f} is in the territory of epic #${taker.epic} (${taker.lease.holder}, until ${taker.lease.expires}).`);
       continue;
     }
-    if (!own.territory.some((g) => matches(f, g))) {
+    if (tierOf(f, tiers) !== 0 && !own.territory.some((g) => matches(f, g))) {
       const msg = `${f} is outside the territory of epic #${epicNo}. Widen the lease, or move the change to the epic that owns the file.`;
       (config.strictTerritory ? errors : warnings).push(msg);
     }
@@ -303,7 +338,8 @@ async function activeLeases(config) {
   for (const i of issues) {
     if (i.pull_request) continue;
     const p = parseStateBlock(i.body, config.stateBlockMaxBytes || 6000);
-    if (!p.state) { broken.push({ epic: i.number, errors: p.errors }); continue; }
+    if (!p.ok) broken.push({ epic: i.number, errors: p.errors });
+    if (!p.state || !p.leaseOk) continue;
     const pinnedBy = pins.get(i.number) || [];
     if (isActive(p.state.lease, Date.now(), pinnedBy.length > 0))
       out.push({ epic: i.number, title: i.title, lease: p.state.lease, ...(pinnedBy.length ? { pinnedBy } : {}) });

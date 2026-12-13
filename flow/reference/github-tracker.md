@@ -127,7 +127,9 @@ closed units, so it needs the `Epic: #<n>` line.
 
 **A pull request with no epic is still checked**: it fails when it changes a file in an
 active territory or a held hot-file lane. A missing epic is a warning, or an error when
-`requireEpic` is `true`. A pull request whose files are all tier 0 needs no epic.
+`requireEpic` is `true`. A pull request whose files are all tier 0 needs no epic. **Tier 0
+waives the epic, not a lease**: a tier 0 file in another epic's territory, or in a held lane,
+fails like any other.
 
 ## The config file: `.github/flow.json`
 

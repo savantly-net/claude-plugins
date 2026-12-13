@@ -85,6 +85,48 @@ test("a stacked PR is told why its Closes line does not count", () => {
   assert.doesNotMatch(d.warnings.join(" "), /not the default branch/);
 });
 
+test("glob matching keeps the old meaning and stays fast on a hostile glob", () => {
+  const cases = [
+    ["src/a.js", "src/*.js", true], ["src/x/a.js", "src/*.js", false],
+    ["src/x/a.js", "src/**", true], ["src/a.js", "src/**/a.js", true], ["src/x/y/a.js", "src/**/a.js", true],
+    ["srcx/a.js", "src/**/a.js", false], ["a.md", "*.md", true], ["docs/a.md", "*.md", false],
+    ["Cargo.lock", "Cargo.lock", true], ["crates/x/src/generated/y.rs", "crates/*/src/generated/**", true],
+    ["ab", "a?", true], ["a/", "a?", false], ["x.rs", "**/*.rs", true], ["a/b/x.rs", "**/*.rs", true],
+  ];
+  for (const [f, g, want] of cases) assert.equal(c.matches(f, g), want, `${f} ~ ${g}`);
+  const t0 = Date.now();
+  assert.equal(c.matches("a".repeat(200), "**a".repeat(12) + "**b"), false);
+  assert.ok(Date.now() - t0 < 200);
+});
+
+test("a json block that is not an object is a parse error, not a crash", () => {
+  for (const v of ["null", "5", "[]"]) {
+    const p = c.parseStateBlock("<!-- flow:state -->\n```json\n" + v + "\n```\n<!-- /flow:state -->");
+    assert.equal(p.ok, false);
+    assert.equal(p.state, null);
+  }
+});
+
+test("a malformed lease is not enforced; an oversized block keeps its lease", () => {
+  const bad = c.parseStateBlock('<!-- flow:state -->\n```json\n{"flowState":1,"lease":{"holder":"a","territory":null,"expires":"2099-01-01T00:00:00Z"}}\n```\n<!-- /flow:state -->');
+  assert.equal(bad.leaseOk, false);
+  const big = c.parseStateBlock('<!-- flow:state -->\n```json\n{"flowState":1,"lease":{"holder":"a","territory":["x/**"],"expires":"2099-01-01T00:00:00Z"},"notes":"' + "n".repeat(100) + '"}\n```\n<!-- /flow:state -->', 50);
+  assert.equal(big.ok, false);
+  assert.equal(big.leaseOk, true);
+});
+
+test("tier 0 waives the epic, not another epic's lease or lane", () => {
+  const config = { tiers: { 0: ["docs/**", "*.md"] }, hotFiles: [{ lane: "log", globs: ["CHANGELOG.md"] }] };
+  const leases = [{ epic: 7, lease: { holder: "h", territory: ["docs/spec/**"], hot: ["log"], expires: "2099-01-01T00:00:00Z" } }];
+  const r = c.judgePr({ prNumber: 1, prBody: "", files: ["docs/spec/a.md", "CHANGELOG.md"], config, ownEpic: null, ownState: null, leases });
+  assert.equal(r.ok, false);
+  assert.match(r.errors.join(" "), /territory of epic #7/);
+  assert.match(r.errors.join(" "), /lane "log"/);
+  const free = c.judgePr({ prNumber: 1, prBody: "", files: ["docs/other.md"], config, ownEpic: null, ownState: null, leases });
+  assert.equal(free.ok, true);
+  assert.equal(free.warnings.length, 0);
+});
+
 // The documented examples must pass the parser the Action uses.
 import { readFileSync } from "node:fs";
 const root = new URL("../", import.meta.url);

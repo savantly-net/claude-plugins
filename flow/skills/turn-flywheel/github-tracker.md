@@ -217,8 +217,10 @@ Two fields differ, both optional and raising no version:
 
 **`landed` means the pull request is open and its checks pass**, because a session does not
 merge by default. Say so in the prose. **A lease overlap or a held lane with no other free
-epic is a `decision`** (shrink, wait, ask the holder). **No free epic is `done`**, and
-`reason` names it. A choice the loop took goes under **Choices the loop took** in the state
+epic is a `decision`** (shrink, wait, ask the holder). **An open question that blocks every
+remaining unit is a `decision` too** — `SKILL.md`'s rule: the one question that unblocks the
+most work. **No free epic is `done` only when no answer would free one**, and `reason` names
+it. A choice the loop took goes under **Choices the loop took** in the state
 block, beside `decided` and the commit message.
 
 ## Rules the GitHub tracker adds

@@ -237,7 +237,8 @@ map at once — so a run that fails halfway, run again, creates only what is mis
 the REST lists, not search: search lags by minutes.
 
 1. **The map file**: `plan/published.json` beside the plan, `{"milestones":{"<phase>":<n>},
-   "epics":{"<epic file name>":<n>},"stories":{"<epic file name>#<story heading>":<n>}}`.
+   "epics":{"<epic file name>":<n>},"stories":{"<epic file name>#<story heading>":<n>},
+   "spikes":{"<spike title>":<n>}}`.
    Read it first — from disk, then from the default branch and the open publish branch.
    Write it to disk after **every** create, before the next call. At the end, commit it with
    the `Published:` lines on a branch `flow/publish-<plan name>` (or the install branch, when
@@ -250,12 +251,21 @@ the REST lists, not search: search lags by minutes.
 3. **Epics**: one issue per epic file, with the body from `templates-github.md` §2, the label
    `flow:epic`, and the phase's milestone. The **Territory** comes from the epic's design
    docs; when they name no files, write `none yet` — the first session proposes it. **No
-   requirement ids in an epic body**: they belong to its stories. Exists? the map, then
+   requirement ids in an epic body**: they belong to its stories. **Every issue this step
+   creates ends its body with its source key** — `<!-- flow:source <map key> -->`, the key it
+   has in the map — because titles repeat: two epics can each hold a story called "Add
+   tests". Exists? the map, then
    `gh api "repos/<repo>/issues?milestone=<n>&state=all&per_page=100" --paginate`, match the
-   title exactly. Else `gh issue create -R <repo> --title … --label flow:epic --milestone
+   source key in the body — never the title alone. Else `gh issue create -R <repo> --title … --label flow:epic --milestone
    "<title>" --body-file <file>`.
 4. **Stories**: one issue per story, found and created the same way. The body is the story
    text, its acceptance criteria as a `- [ ]` list, and a line `Requirements: FR-…, NFR-…`.
+   **Spikes** (`plan/spikes.md`) are units too, or the stories they block have nothing to
+   wait on: one issue per spike, titled `Spike: <title>`, its body the question, the
+   approach and the success criteria, with the milestone of the earliest phase it blocks. It
+   is a sub-issue of the first epic it blocks (a spike that blocks no epic: of the first
+   epic of the first phase). Each story or epic it blocks gets a blocked-by link to it in
+   step 5. A decision spike's body says `Needs a human:` and the choice.
 5. **Links**: get each issue's node id with `gh issue view <n> -R <repo> --json id --jq .id`.
    Read what is linked first: `gh api graphql -f query='{repository(owner:"<o>",name:"<r>"){issue(number:<n>){subIssues(first:100){nodes{number}} blockedBy(first:50){nodes{number}}}}}'`.
    Then, for each link that is missing:

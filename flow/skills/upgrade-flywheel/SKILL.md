@@ -80,8 +80,11 @@ that is the repo's convention.
 
 - **`.github/flow.json` with `"tracker": "github"`** → a GitHub-tracker project. It has no
   `STATUS.md` and no pointers, and you never create them. Compare instead:
-  `.github/flow/flow-check.mjs` and the two workflows against `../create-flywheel/actions/`
-  (replace them whole: they hold no project facts); the `AGENTS.md` protocol section against
+  `.github/flow/flow-check.mjs` against `../create-flywheel/actions/` (replace it whole: it
+  holds no project facts, which live in `.github/flow.json`); the two workflows against the
+  same folder — **carry the template's changes in, and keep what the install filled in**:
+  the epic label, the schedule, the setup steps and the secrets of `flow-verify.yml`, and
+  any trigger or step the team added; the `AGENTS.md` protocol section against
   `../create-flywheel/templates-github.md` §1; and the config keys against
   `../../reference/github-tracker.md` (add a key that is missing with its default; never
   change a value). The handbook and the caps follow the steps below.
