@@ -60,6 +60,8 @@ blueprint itself when one exists. With files, ask the tracker in the same messag
 | **Files tracker** | Greenfield or adopt mode, below | Adopt mode, below; the issues stay where they are |
 | **GitHub tracker** | `github.md`; it publishes the blueprint | `github.md`, then `/flow:adopt-backlog` turns the issues into epics |
 
+**A project that already runs on the files tracker** and moves to GitHub needs `/flow:move-to-github`, not this skill: publishing its plan here would open every done story again.
+
 ### 1. Locate and classify
 
 If arguments were provided, treat `$ARGUMENTS` as the project directory. Otherwise look for `requirements/` + `plan/` (create-spec / create-blueprint output) at the repo root or under `docs/` or `projects/<name>/`; if ambiguous, ask.

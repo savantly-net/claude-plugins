@@ -4,7 +4,7 @@ flow keeps its status in files by default. **The GitHub tracker** keeps it in Gi
 instead; `.github/flow.json` with `"tracker": "github"` turns it on. The plan — requirements,
 design docs, ADRs, the handbook — stays in files under both trackers.
 
-`create-flywheel`, `adopt-backlog`, `turn-flywheel` and one Action read these formats. This
+`create-flywheel`, `adopt-backlog`, `move-to-github`, `turn-flywheel` and one Action read these formats. This
 file defines them once. A change here is a change to all of them: sweep `skills/` and
 `skills/create-flywheel/actions/` in the same commit.
 
@@ -12,7 +12,7 @@ file defines them once. A change here is a change to all of them: sweep `skills/
 
 | Concept | Home | Who writes it |
 |---|---|---|
-| Epic (a workstream) | An open issue with the epic label (`flow:epic` by default) and real sub-issues | `/flow:create-flywheel` from a blueprint, `/flow:adopt-backlog` from existing issues, or a person |
+| Epic (a workstream) | An open issue with the epic label (`flow:epic` by default) and real sub-issues | `/flow:create-flywheel` from a blueprint, `/flow:adopt-backlog` from existing issues, `/flow:move-to-github` from a files-tracker flywheel, or a person |
 | Story (a unit) | A sub-issue of the epic. After a blueprint is published, the issue is canonical; the epic file keeps the frozen spec and a `Published:` map line | The same |
 | Phase and its gate | A milestone; the gate is a `- [ ]` checklist in its description | `/flow:create-flywheel`; a session ticks a clause only with its evidence |
 | Dependency | A native blocked-by link between two issues | `/flow:create-flywheel` from `plan/dependencies.md`, or a person |

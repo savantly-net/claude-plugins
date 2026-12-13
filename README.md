@@ -2,7 +2,7 @@
 
 Open-source Claude Code plugins from [Savantly](https://savantly.net). We built them for our own team and use them on client and internal projects.
 
-Currently one plugin: **`flow`** — the spec-to-shipped workflow, seven skills that hand off to each other. They plan the requirements, scope and architecture before any code gets written, then carry the design decisions from one session to the next, so a project stays well architected as it gets large. Status lives in files by default, or in GitHub — issues, milestones and a board — for a team or a swarm of agents that works from GitHub.
+Currently one plugin: **`flow`** — the spec-to-shipped workflow, eight skills that hand off to each other. They plan the requirements, scope and architecture before any code gets written, then carry the design decisions from one session to the next, so a project stays well architected as it gets large. Status lives in files by default, or in GitHub — issues, milestones and a board — for a team or a swarm of agents that works from GitHub.
 
 ## Install
 
@@ -55,6 +55,10 @@ Alphabetical order in the `/` menu doesn't match the order you use these in. Thi
                /flow:upgrade-flywheel
         brings an installed process up to the
        current plugin version (after an update)
+
+               /flow:move-to-github
+        moves a running files-tracker flywheel
+          to the GitHub tracker, with its state
 ```
 
 | Skill | Takes | Produces |
@@ -66,6 +70,7 @@ Alphabetical order in the `/` menu doesn't match the order you use these in. Thi
 | `/flow:turn-flywheel` | A scaffolded project | An oriented session at the start — working on the next unit already, if only one is live — and a landed one at the end |
 | `/flow:adopt-backlog` | An existing GitHub issue backlog (GitHub tracker) | Proposed epics: cards grouped by their parent links and the files they touch, with territory, hot lanes, open PRs and board drift. Read-only until the team approves; then epic issues with sub-issues |
 | `/flow:upgrade-flywheel` | A project an earlier version scaffolded | The current protocol, caps and Action classes block, in one commit, with every project fact kept |
+| `/flow:move-to-github` | A project that runs on the files tracker | The same project on the GitHub tracker: done stories as closed issues, the rest with their stage, gates as milestones, each pointer as an epic's state block — checked for parity with the requirement tables before the switch, and switched in one pull request |
 
 Each skill is interactive and stops for human review between phases. None of them estimate time or cost.
 
@@ -92,6 +97,7 @@ Rule of thumb: if answering "should we build this?" makes you say *"well, it dep
 | `create-flywheel` | A plan is ready to be worked — or an existing project needs the process retrofitted | The plan directory, or just the repo | **Once per project, ever** — later versions arrive through `upgrade-flywheel` |
 | `turn-flywheel` | You're sitting down to work | Nothing | **Once at the start — the close fires itself** |
 | `upgrade-flywheel` | The plugin updated and the project's `AGENTS.md` protocol lags behind it | A clean working tree | After a plugin update that changed the scaffold |
+| `move-to-github` | A files-tracker project outgrows one owner per workstream: several agents, or a team that works from a board | No work in flight: no open flywheel pull request | Once, at a quiet point |
 
 ### What a run feels like
 
@@ -206,6 +212,7 @@ By default the flywheel keeps its status in files: `STATUS.md`, the pointer inde
 
 - **Greenfield**: `create-spec` → `create-blueprint` → `create-flywheel` (GitHub tracker) publishes the blueprint: milestones, epics, stories and dependencies, in one approval. Publishing runs again without duplicates when the blueprint grows.
 - **Brownfield with a backlog**: `create-flywheel` installs the config and the check without touching the board, then `/flow:adopt-backlog` groups the existing issues into epics. GitHub's own links do the wiring (`Closes #42`, sub-issues, `Part of #N`); a team's own conventions go in the config's `adopt` section, and the plugin never asks a team to change them.
+- **Already on the files tracker**: `/flow:move-to-github` moves the project with its state. Done stories become closed issues, so the requirement status GitHub derives matches the tables, and the helper checks that match before the switch. The switch is one pull request that installs the tracker and removes `STATUS.md` and the pointers.
 - **Hot-file lanes** cover the files most changes touch (lockfiles, schemas, permission catalogs). Each lane has one writer at a time.
 - **One pull request per epic batch**: the units that belong together pay for one test run, one review and one merge slot.
 - **The fast track is optional.** In `batch` verify mode, ordinary changes merge on the fast checks; a scheduled job runs the slow suite on the main branch and moves a `verified` branch forward on green, and deploys read only from `verified`. `per-pr` stays the default.
@@ -214,12 +221,12 @@ Loop mode writes the same `untethered-outcome` block under both trackers. The fo
 
 ## Contributing
 
-Skills live in `flow/skills/<name>/SKILL.md`, with supporting files (`phases.md`, `templates.md`, `output-structure.md`, `adr-template.md`) alongside. `flow/reference/writing-style.md` is shared by all seven — it is the one place the artifact writing rules are defined, and each skill points at it by relative path.
+Skills live in `flow/skills/<name>/SKILL.md`, with supporting files (`phases.md`, `templates.md`, `output-structure.md`, `adr-template.md`) alongside. `flow/reference/writing-style.md` is shared by all eight — it is the one place the artifact writing rules are defined, and each skill points at it by relative path.
 
 The skills reference each other by slash command. If you rename one, sweep every reference — a half-done rename breaks the handoff between skills silently, which is the failure mode this whole system is built to avoid:
 
 ```
-grep -rn "/flow:\|/create-spec\|/analyze-fit\|/create-blueprint\|/create-flywheel\|/turn-flywheel\|/upgrade-flywheel\|/adopt-backlog" flow/skills/
+grep -rn "/flow:\|/create-spec\|/analyze-fit\|/create-blueprint\|/create-flywheel\|/turn-flywheel\|/upgrade-flywheel\|/adopt-backlog\|/move-to-github" flow/skills/
 ```
 
 Bump `version` in both `.claude-plugin/marketplace.json` and `flow/.claude-plugin/plugin.json` when you change a skill. A change to `flow/reference/github-tracker.md` is a change to every skill that reads it and to the check script: sweep them in the same commit. The GitHub tracker's tests run with `node --test flow/tests/check.test.mjs` and `python3 -I -m unittest discover -s flow/tests -p 'test_*.py'`. When a change to `create-flywheel/templates.md` changes what a project holds on disk, not only the protocol text, add it to **Changes that touch the files** in `upgrade-flywheel/SKILL.md`.
