@@ -53,6 +53,11 @@ exists, or from `/flow:adopt-backlog`, when the repository already has issues.
 
 ### 1. Read the repository and the board — read-only
 
+**Already installed** (`.github/flow.json` names the GitHub tracker) → steps 2 to 5 are
+done: skip them, and go to step 6 to publish the plan the argument names. A check script
+or workflow older than the plugin's is `/flow:upgrade-flywheel`'s job; name it, never
+overwrite it here. Step 1's backlog read is not needed for a publish.
+
 **Locate first.** The repository is the current one's `origin` remote. **No remote** → ask
 which GitHub repository holds the project; creating one is the developer's step. The plan
 is `requirements/` and `plan/` at the root, under `docs/`, or under `projects/<name>/`; when
@@ -119,7 +124,8 @@ Present these together, each with a recommendation:
   everything under its fixed prefix**: `crates/*/src/generated/**` claims all of `crates/`.
   Write each lane as exact paths or globs whose wildcard comes late, and run `check overlap`
   with a typical territory before you commit the config.
-- **Tiers.** Tier 0 (no epic needed): docs — `docs/**` and the Markdown files at the root.
+- **Tiers.** Tier 0 (no epic needed): docs — `docs/**`, the Markdown files at the root, and
+  the plan's directories (`requirements/**`, `plan/**`, or `projects/*/…`).
   **Never `**/*.md` in a repository that keeps test fixtures or source in Markdown**: count
   what each tier 0 glob matches with `git ls-files`. Tier 2 (full verification on every PR): the
   changes the team already reviews hardest — guards, money, access, workflows. Everything
@@ -183,23 +189,35 @@ that is the team's step, after they have watched it on real pull requests.
 A blueprint from `/flow:create-blueprint` becomes the tracker's content. **Plan it, show
 it, then write it after one approval** (`shared-change`). Read `plan/phases.md`,
 `plan/epics/*.md` and `plan/dependencies.md`, and present a table: each milestone, each
-epic with its stories, and each blocked-by link. Then, in this order:
+epic with its stories, and each blocked-by link. **Check the plan against the open epics**
+first: a story whose title or files repeat an open unit is a finding for the table, not a
+reason to skip it. Then, in this order:
 
 **What the plan does not say is a proposal in the table, not a guess.** Which phase each
 epic belongs to (from `plan/phases.md`; when it names none, propose one), each milestone's
-title (the phase heading), how a gate splits into clauses (one clause per sentence or `and`
-it joins), and each epic's **Goal** and **Done means** (the epic file's opening text, or
-one sentence that sums its stories). Titles are the epic and story headings, unchanged.
+title (the phase heading), how a gate splits into clauses (one clause per sentence, in the
+author's words), and each epic's **Goal** and **Done means** (the epic file's opening text,
+or one sentence that sums its stories; **Goal** names the first story by its heading, and the
+first session replaces it with its number). Titles are the epic and story headings,
+unchanged. A story's body is its text under the heading, or its acceptance criteria alone
+when it has none; its milestone is its epic's. Publish only the edges the plan writes as
+lines — a critical path is a summary, not an edge.
+
+**A rerun asks again only when it would create something.** When everything exists, it
+reports that and writes nothing.
 
 **Every write reads first and skips what exists**, and every created number goes into the
 map at once — so a run that fails halfway, run again, creates only what is missing. Use
 the REST lists, not search: search lags by minutes.
 
-1. **The map file**: `plan/published.json`, `{"milestones":{"<phase>":<n>},
-   "epics":{"<epic file>":<n>},"stories":{"<epic file>#<story heading>":<n>}}`. Read it
-   first. Write it after **every** create, before the next call. It is committed on the
-   install branch and goes in the same pull request.
-2. **Milestones**: one per phase. Exists? `gh api repos/<repo>/milestones?state=all --paginate`,
+1. **The map file**: `plan/published.json` beside the plan, `{"milestones":{"<phase>":<n>},
+   "epics":{"<epic file name>":<n>},"stories":{"<epic file name>#<story heading>":<n>}}`.
+   Read it first — from disk, then from the default branch and the open publish branch.
+   Write it to disk after **every** create, before the next call. At the end, commit it with
+   the `Published:` lines on a branch `flow/publish-<plan name>` (or the install branch, when
+   the install is in the same run) and open one pull request. The plan's directory is tier 0,
+   so that pull request needs no epic; add it to tier 0 when it is not.
+2. **Milestones**: one per phase. Exists? `gh api "repos/<repo>/milestones?state=all" --paginate` (quote the URL),
    match the title. Else `gh api repos/<repo>/milestones -f title="<phase>" -f
    description="<gate checklist>"`. The gate's clauses are a `- [ ]` list; a 👤 clause keeps
    its 👤.
@@ -222,20 +240,25 @@ the REST lists, not search: search lags by minutes.
    only when it reads, calls or extends what the other builds**; publish the edges the
    blueprint wrote, and invent none.
 6. **The board**: `gh project item-add <n> --owner <owner> --url <issue url> --format json`
-   for each epic and story that is not on it, then set each story's stage to the `ready`
-   option: `gh project item-edit --id <item id> --project-id <project id> --field-id
+   for each epic and story that is not on it, then set the stage to the `ready` option **only
+   on the items this run added** — a card already on the board may have been moved by a
+   person: `gh project item-edit --id <item id> --project-id <project id> --field-id
    <stage field id> --single-select-option-id <option id>` (the ids come from `gh project
    view <n> --owner <owner> --format json` and `gh project field-list`).
 7. **The map back**: in each epic file, under its title, write
-   `Published: #<epic>; stories #<a>, #<b>, …`, on the install branch. **From now on the
+   `Published: #<epic>; stories #<a>, #<b>, …` — or correct the line that exists — on the
+   branch of step 1. **From now on the
    issue is the story**: the file keeps the frozen spec and the map. Edits happen on GitHub.
 
 Report what was created and what existed. A story added to the blueprint later is published
 the same way.
 
 **Requirement status is derived, never written.** To say where a requirement stands, list
-the story issues that cite its id: `gh issue list -R <repo> --state all --search "FR-012
--label:flow:epic" --json number,state`. The requirement files carry no Status column under
+the story issues that cite its id:
+`gh issue list -R <repo> --state all --search "<id> -label:flow:epic" --json number,state,body --jq '[.[]|select(.body|test("(?m)^Requirements:(.*[ ,])?<id>([ ,.]|$)"))|{number,state}]'`
+— search alone is not enough: it splits `FR-101` into two words, so it also returns a story
+that cites `FR-102` and `NFR-101`. The filter keeps only an exact id on the `Requirements:`
+line. The requirement files carry no Status column under
 this tracker.
 
 ### 7. Hand off

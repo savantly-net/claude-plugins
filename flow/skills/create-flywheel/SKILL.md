@@ -116,7 +116,7 @@ Summarize what was created and state the first pointer's goal. Remind the user: 
 
 ## Behavior rules
 
-- **Never overwrite existing files without asking** — especially requirements/plan docs (they are someone's decisions) and any existing STATUS/NEXT_SESSION (offer merge). A project that an earlier version already scaffolded needs `/upgrade-flywheel`, not a second scaffold.
+- **Never overwrite existing files without asking** — especially requirements/plan docs (they are someone's decisions) and any existing STATUS/NEXT_SESSION (offer merge). A project that an earlier version already scaffolded needs `/upgrade-flywheel`, not a second scaffold — except a GitHub-tracker project that brings a new plan to publish, which `github.md` handles without reinstalling.
 - **Never fabricate a status.** Greenfield rows are ⬜; adopt-mode rows come from the audit or stay flagged. A wrong ✅ is worse than a stale ⬜.
 - **Scaffolded text is one sentence per rule.** No restatement, no persuasion, no second sentence that says the first one again. The scaffold is read every session by every developer, and it is capped.
 - **Write every scaffolded file in Simplified Technical English** — the rules are in `../../reference/writing-style.md`, and they are installed into the project's `HANDBOOK.md` and `AGENTS.md` so later sessions keep to them. Existing requirement and plan text is **not** restyled: its wording is someone's decision.

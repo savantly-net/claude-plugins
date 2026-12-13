@@ -16,7 +16,7 @@ file defines them once. A change here is a change to all of them: sweep `skills/
 | Story (a unit) | A sub-issue of the epic. After a blueprint is published, the issue is canonical; the epic file keeps the frozen spec and a `Published:` map line | The same |
 | Phase and its gate | A milestone; the gate is a `- [ ]` checklist in its description | `/flow:create-flywheel`; a session ticks a clause only with its evidence |
 | Dependency | A native blocked-by link between two issues | `/flow:create-flywheel` from `plan/dependencies.md`, or a person |
-| Requirement status | **Derived, never written**: the states of the story issues that name the requirement id (`Requirements: FR-…`) | Nobody; read it with `gh issue list --search "<id> -label:flow:epic"` |
+| Requirement status | **Derived, never written**: the states of the story issues that name the requirement id (`Requirements: FR-…`) | Nobody; read it with the search and filter in `create-flywheel/github.md` step 6 |
 | Epic spec (goal, acceptance criteria, Rejected lines) | The epic issue body, **above** the state block | A person, or a session with a dated amendment |
 | Session state (the pointer) | The **state block**, at the bottom of the epic issue body | The session that holds the lease, at every close |
 | Lease (who works which files) | The JSON part of the state block | The session that takes it |

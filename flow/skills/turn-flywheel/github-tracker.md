@@ -136,8 +136,10 @@ evidence named beside it; never tick a 👤 clause; close the milestone (`gh api
 repos/<repo>/milestones/<n> -f state=closed`) only when every clause is ticked. Closing a
 milestone is `shared-change`.
 
-**Where a requirement stands** is read, never written: `gh issue list -R <repo> --state all
---search "<FR-id> -label:flow:epic" --json number,state` lists the stories that cite it.
+**Where a requirement stands** is read, never written: `gh issue list -R <repo> --state all --search "<FR-id> -label:flow:epic" --json number,state,body --jq '[.[]|select(.body|test("(?m)^Requirements:(.*[ ,])?<FR-id>([ ,.]|$)"))|{number,state}]'`
+— search alone is not enough: it splits `FR-101` into two words, so it also returns a story
+that cites `FR-102` and `NFR-101`. The filter keeps only an exact id on the `Requirements:`
+line.
 
 ## 5. Work — the rules the GitHub tracker adds
 
