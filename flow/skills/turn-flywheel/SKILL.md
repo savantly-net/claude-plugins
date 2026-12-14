@@ -696,6 +696,18 @@ answer goes. A live question is a stop, and a stop is not a close. A close may s
 *report* choices — the ones it wrote into the pointer's queue — and end with `/clear`; the
 `/clear` sentence coming last is what marks them as queued rather than asked.
 
+**An answer that comes after the close goes into the pointer.** The human can answer a
+queued choice, or make a decision, in the same context after the close. **Record it at once,
+in one small commit:** the decision where it belongs — a requirement row, the decisions of a
+design doc, an ADR — and the pointer, with its queue entry removed or changed. Push the
+commit to the close's branch. **When that branch is already merged**, put the commit on a
+new branch from the default branch and open a pull request for it: a commit on a merged
+branch reaches no one. The push is `branch-share`. With the GitHub tracker, the pointer is
+the state block: see `github-tracker.md` §6. This is not a reopen: it starts no unit and
+runs no checklist.
+**Never say that the answer will be recorded later.** After `/clear` the next session knows
+only what the repository holds, so an answer left in the conversation is lost.
+
 If the human keeps working in the same context after a close, say once that the
 pointer has not been exercised and the next real cold start is still unverified.
 Do not repeat it.
