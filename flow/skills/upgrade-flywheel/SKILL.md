@@ -69,6 +69,8 @@ covers them. A few changed what is on disk; check for each one by its effect:
   files-tracker project needs nothing. Moving a project from files to GitHub is not an
   upgrade: it is `/flow:move-to-github` (1.16.0), which carries the status with it.
 - **1.16.0 — the move to GitHub.** A new skill; no change to an installed project.
+- **1.17.0 — an answer after the close.** Protocol text only: a new bullet after "A stop is
+  not a close".
 
 ## Process
 
