@@ -206,6 +206,14 @@ line.
 Then report which steps ran and which were N/A, and why. The last line of the close follows
 `SKILL.md`: `/clear`, or the person's action when the close parked the epic.
 
+**An answer that comes after the close** (`SKILL.md`, **Last line of a close**) goes into the
+state block. **First the file, then the block.** A decision that belongs in a file — a
+requirement row, a design doc, the epic's **Notes and amendments** — goes in a commit, under
+the epic's lease (§3): on the branch of the epic's open pull request, or on a new branch
+with its own pull request when none is open. Then edit the block as a `tracker` write:
+remove or change the entry under **Needs a human**, and lint it. In this order, the block
+never names a decision that the repository does not hold.
+
 ## 7. LOOP MODE — the fields that differ
 
 The outcomes, the choices a loop session takes itself, and the record are `SKILL.md`'s.
