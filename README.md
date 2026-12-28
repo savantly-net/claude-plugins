@@ -2,7 +2,7 @@
 
 Open-source Claude Code plugins from [Savantly](https://savantly.net). We built them for our own team and use them on client and internal projects.
 
-Currently one plugin: **`flow`** — the spec-to-shipped workflow, eight skills that hand off to each other. They plan the requirements, scope and architecture before any code gets written, then carry the design decisions from one session to the next, so a project stays well architected as it gets large. Status lives in files by default, or in GitHub — issues, milestones and a board — for a team or a swarm of agents that works from GitHub.
+Currently one plugin: **`flow`** — the spec-to-shipped workflow, nine skills that hand off to each other. They plan the requirements, scope and architecture before any code gets written, then carry the design decisions from one session to the next, so a project stays well architected as it gets large. Status lives in files by default, or in GitHub — issues, milestones and a board — for a team or a swarm of agents that works from GitHub.
 
 ## Install
 
@@ -51,6 +51,11 @@ Alphabetical order in the `/` menu doesn't match the order you use these in. Thi
                 /flow:turn-flywheel
           open a session · do the work · close it
        (open it each session; it closes itself)
+                          │
+                          ▼
+                /flow:loop-flywheel
+        the same, session after session, each
+        in a fresh subagent, until it needs you
 
                /flow:upgrade-flywheel
         brings an installed process up to the
@@ -68,11 +73,12 @@ Alphabetical order in the `/` menu doesn't match the order you use these in. Thi
 | `/flow:create-blueprint` | Either of the above | `plan/` — MVP scope, epics, stories, designs, phases |
 | `/flow:create-flywheel` | A plan, or an existing codebase | The tracked docs and the session protocol in `AGENTS.md` |
 | `/flow:turn-flywheel` | A scaffolded project | An oriented session at the start — working on the next unit already, if only one is live — and a landed one at the end |
+| `/flow:loop-flywheel` | A scaffolded project with a backlog | Session after session, each in a fresh subagent, until a decision needs you or nothing is left — then a report of what landed |
 | `/flow:adopt-backlog` | An existing GitHub issue backlog (GitHub tracker) | Proposed epics: cards grouped by their parent links and the files they touch, with territory, hot lanes, open PRs and board drift. Read-only until the team approves; then epic issues with sub-issues |
 | `/flow:upgrade-flywheel` | A project an earlier version scaffolded | The current protocol, caps and Action classes block, in one commit, with every project fact kept |
 | `/flow:move-to-github` | A project that runs on the files tracker | The same project on the GitHub tracker: done stories as closed issues, open ones ready (in-progress first in their epic's goal), gates as milestones, each pointer as an epic's state block — checked for parity with the requirement tables before the switch, and switched in one pull request |
 
-Each skill is interactive and stops for human review between phases. None of them estimate time or cost.
+Each skill except `loop-flywheel` is interactive and stops for human review between phases. None of them estimate time or cost.
 
 **Every file they write is in Simplified Technical English.** The rules live in `flow/reference/writing-style.md` — the enforceable core of ASD-STE100: one topic per sentence, 20/25-word limits, active voice with the actor named, one word per meaning, noun clusters of three or fewer, one obligation per requirement row, no vague quantities. The approved 900-word dictionary is not applied and the artifacts don't claim conformance. It governs generated files only: conversation stays normal prose, quoted material is reproduced verbatim, and an already-decided document is amended by appending — never restyled, because its wording is someone's decision.
 
@@ -96,6 +102,7 @@ Rule of thumb: if answering "should we build this?" makes you say *"well, it dep
 | `create-blueprint` | Requirements are settled and you need scope, epics, and a build order | A directory with `requirements/` + `architecture/` | Once per project (again after a major re-scope) |
 | `create-flywheel` | A plan is ready to be worked — or an existing project needs the process retrofitted | The plan directory, or just the repo | **Once per project, ever** — later versions arrive through `upgrade-flywheel` |
 | `turn-flywheel` | You're sitting down to work | Nothing | **Once at the start — the close fires itself** |
+| `loop-flywheel` | The backlog holds several units and you want them built without a `/clear` between each | A clean working tree | Whenever you would open several sessions in a row |
 | `upgrade-flywheel` | The plugin updated and the project's `AGENTS.md` protocol lags behind it | A clean working tree | After a plugin update that changed the scaffold |
 | `move-to-github` | A files-tracker project outgrows one owner per workstream: several agents, or a team that works from a board | No work in flight: no open flywheel pull request | Once, at a quiet point |
 
@@ -133,7 +140,7 @@ That alone may be the whole job — an impact map, a constraint check, and three
 
 ### The daily loop
 
-Once a project is scaffolded, `turn-flywheel` is the only one you type regularly:
+Once a project is scaffolded, `turn-flywheel` is the only one you type regularly (or `loop-flywheel`, which runs it for you — see **Letting it run**):
 
 ```
 /flow:turn-flywheel                # start of session: orient, verify, then start the next story — or stop for your pick
@@ -159,6 +166,16 @@ Once a project is scaffolded, `turn-flywheel` is the only one you type regularly
 **Decisions stay yours; actions don't wait on you.** Every stop is one of three kinds. A *decision* — an architecture choice, a business rule, a contract, a requirement — always comes to you. An *action* that a decision already fixes runs by its class: your project's `AGENTS.md` maps each class (pushing a work branch, merging into a shared branch, publishing, changing a test environment, changing production, spending money) to `run`, `ask` or `human`. An unmapped class is `ask`: the session collects every step the work needs and asks you once, then runs them. Only a `human` action, or one the session measurably cannot reach, parks the workstream.
 
 It also keeps the close honest in the other direction: if you can still see the whole session, it's tempting to skip the rejected option or the untested path because everything is obviously in your head. It won't be tomorrow.
+
+### Letting it run
+
+```
+/flow:loop-flywheel                      # keep turning until it needs you
+/flow:loop-flywheel billing max=3        # one workstream, three sessions at most
+/flow:loop-flywheel do not push          # anything else is a limit every session gets
+```
+
+Your conversation becomes the runner. Each session runs in a new subagent, so it cold-starts from the pointer exactly as it would after `/clear`. When a session reaches a decision, the runner asks you and takes your answer back to that same session; it never answers for you. It stops when nothing is left to build, when only you can act next, or when a turn lands nothing.
 
 ### You don't have to run the whole pipeline
 
@@ -221,12 +238,12 @@ Loop mode writes the same `untethered-outcome` block under both trackers. The fo
 
 ## Contributing
 
-Skills live in `flow/skills/<name>/SKILL.md`, with supporting files (`phases.md`, `templates.md`, `output-structure.md`, `adr-template.md`) alongside. `flow/reference/writing-style.md` is shared by all eight — it is the one place the artifact writing rules are defined, and each skill points at it by relative path.
+Skills live in `flow/skills/<name>/SKILL.md`, with supporting files (`phases.md`, `templates.md`, `output-structure.md`, `adr-template.md`) alongside. `flow/reference/writing-style.md` is shared by every skill that writes artifacts (all but `loop-flywheel`) — it is the one place the artifact writing rules are defined, and each of those skills points at it by relative path.
 
 The skills reference each other by slash command. If you rename one, sweep every reference — a half-done rename breaks the handoff between skills silently, which is the failure mode this whole system is built to avoid:
 
 ```
-grep -rn "/flow:\|/create-spec\|/analyze-fit\|/create-blueprint\|/create-flywheel\|/turn-flywheel\|/upgrade-flywheel\|/adopt-backlog\|/move-to-github" flow/skills/
+grep -rn "/flow:\|/create-spec\|/analyze-fit\|/create-blueprint\|/create-flywheel\|/turn-flywheel\|/loop-flywheel\|/upgrade-flywheel\|/adopt-backlog\|/move-to-github" flow/skills/
 ```
 
 Bump `version` in both `.claude-plugin/marketplace.json` and `flow/.claude-plugin/plugin.json` when you change a skill. A change to `flow/reference/github-tracker.md` is a change to every skill that reads it and to the check script: sweep them in the same commit. The GitHub tracker's tests run with `node --test flow/tests/check.test.mjs` and `python3 -I -m unittest discover -s flow/tests -p 'test_*.py'`. When a change to `create-flywheel/templates.md` changes what a project holds on disk, not only the protocol text, add it to **Changes that touch the files** in `upgrade-flywheel/SKILL.md`.

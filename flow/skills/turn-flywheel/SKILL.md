@@ -728,8 +728,9 @@ word the skill behaves exactly as it does above, and loop mode changes nothing. 
 gate is the point: ordinary interactive use must not change.**
 
 **A human does not normally type `loop`.** A runner passes it — an agent that drives
-flywheel sessions unattended, with nobody at the keyboard. That runner reads the session
-and it cannot read prose. **The session therefore states the outcome of its turn, and the
+flywheel sessions unattended, with nobody at the keyboard. `/flow:loop-flywheel` is the
+runner that this plugin ships: it starts each session in a new subagent. A runner reads the
+session and it cannot rely on prose. **The session therefore states the outcome of its turn, and the
 runner reads the statement.**
 
 ## The rule
@@ -1053,7 +1054,9 @@ actions of class `run`, each recorded. Nothing else.
 - A conflict between two decided documents still gets a memo, and the block that reports
   it is a `decision`.
 - The close is unchanged. Every step of Part 1 and Part 2 runs before a `continue` block.
-- **A subagent writes no outcome block and takes no choice of its own.** Only the main
+- **A session that a runner started as a subagent is the main session.** Every rule here
+  about what a subagent must not do applies to the helpers that the session starts.
+- **A helper subagent writes no outcome block and takes no choice of its own.** Only the main
   session declares the outcome, and only the main session applies **A choice the loop
   session takes itself**.
 - **Never fabricate an outcome.** A `continue` block on a turn that landed nothing is the
